@@ -7,7 +7,7 @@ object Versions {
   val logstashLogbackEncoderVersion = "6.6"
   val scalaJavaTimeVersion          = "2.11.0"
   val zioMetricsConnectorsVersion   = "2.6.0"
-  val zioConfig                     = "4.1.2"
+  val zioConfig                     = "4.1.3"
   val zioParser                     = "0.1.13"
   val zioPrelude                    = "1.0.0-RC49"
   val zioHttp                       = "3.12.0"
