@@ -17,7 +17,7 @@ Links to source code, API docs, and related projects for ZIO Logging.
 
 - [ZIO logging](https://zio.dev/reference/observability/logging/): the logging reference on zio.dev.
 - [ZIO ecosystem](https://zio.dev/ecosystem/): other ZIO libraries.
-- [ZIO Discord](https://discord.gg/zio): chat with the ZIO community.
+- [ZIO Discord](https://discord.gg/2ccFBr4): chat with the ZIO community.
 
 ## Logging backends
 
