@@ -40,9 +40,9 @@ final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], conf
       val currentFiber = Fiber._currentFiber.get()
 
       val currentFiberRefs = if (currentFiber eq null) {
-        runtime.fiberRefs.joinAs(fiberId)(FiberRefs.empty)
+        runtime.fiberRefs
       } else {
-        runtime.fiberRefs.joinAs(fiberId)(currentFiber.unsafe.getFiberRefs())
+        currentFiber.unsafe.getFiberRefs()
       }
 
       val logSpans = if (config.loggerNameLogSpan) {
@@ -51,7 +51,7 @@ final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], conf
         List.empty
       }
 
-      val fiberRefs = currentFiberRefs
+      val fiberRefs = runtime.fiberRefs
         .updatedAs(fiberId)(FiberRef.currentLogSpan, logSpans ++ currentFiberRefs.getOrDefault(FiberRef.currentLogSpan))
         .updatedAs(fiberId)(
           FiberRef.currentLogAnnotations,

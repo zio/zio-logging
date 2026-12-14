@@ -3,7 +3,7 @@ import Versions.*
 import MimaSettings.mimaSettings
 import sbtcrossproject.CrossPlugin.autoImport.{ CrossType, crossProject }
 import zio.sbt.ZioSbtCiPlugin.{ CacheDependencies, Checkout, SetupJava, SetupLibuv }
-import zio.sbt.githubactions.{ Job, Strategy }
+import zio.sbt.githubactions.{ DependencyBot, Job, Strategy }
 import zio.sbt.githubactions.Step.SingleStep
 
 enablePlugins(ZioSbtEcosystemPlugin, ZioSbtCiPlugin)
@@ -14,16 +14,20 @@ def ciJobWithSetup(job: Job) = job.copy(runsOn = ciRunsOn)
 
 inThisBuild(
   List(
-    name               := "zio-logging",
-    ciEnabledBranches  := Seq("master"),
+    name                   := "zio-logging",
+    ciEnabledBranches      := Seq("master"),
+    // The old scala-steward account (pre-GitHub-App, no "[bot]" suffix) still opens PRs here
+    // alongside the newer zio-scala-steward[bot]; without this, auto-approve/auto-merge silently
+    // ignore its PRs since they don't match any of the plugin's default bot logins.
+    ciDependencyUpdateBots := ciDependencyUpdateBots.value :+ DependencyBot.Custom("scala-steward"),
     // ciJvmOptions ++= Seq("-Xmx6g", "-Xss2m", "-XX:+UseG1GC"),
-    ciTestJobs         := ciTestJobs.value.map(ciJobWithSetup) :+ compileExamplesJob.value,
-    ciLintJobs         := ciLintJobs.value.map(ciJobWithSetup),
-    ciBuildJobs        := ciBuildJobs.value.map(ciJobWithSetup),
-    ciReleaseJobs      := ciReleaseJobs.value.map(ciJobWithSetup),
-    ciUpdateReadmeJobs := ciUpdateReadmeJobs.value.map(ciJobWithSetup),
-    ciPostReleaseJobs  := ciPostReleaseJobs.value.map(ciJobWithSetup),
-    developers         := List(
+    ciTestJobs             := ciTestJobs.value.map(ciJobWithSetup) :+ compileExamplesJob.value,
+    ciLintJobs             := ciLintJobs.value.map(ciJobWithSetup),
+    ciBuildJobs            := ciBuildJobs.value.map(ciJobWithSetup),
+    ciReleaseJobs          := ciReleaseJobs.value.map(ciJobWithSetup),
+    ciUpdateReadmeJobs     := ciUpdateReadmeJobs.value.map(ciJobWithSetup),
+    ciPostReleaseJobs      := ciPostReleaseJobs.value.map(ciJobWithSetup),
+    developers             := List(
       Developer("jdegoes", "John De Goes", "john@degoes.net", url("http://degoes.net")),
       Developer(
         "pshemass",
@@ -33,8 +37,8 @@ inThisBuild(
       ),
       Developer("justcoon", "Peter Kotula", "peto.kotula@yahoo.com", url("https://github.com/justcoon"))
     ),
-    zioVersion         := "2.1.24",
-    scala213           := "2.13.18"
+    zioVersion             := "2.1.28",
+    scala213               := "2.13.18"
   )
 )
 
@@ -280,13 +284,33 @@ lazy val docs = project
   .settings(
     moduleName                                 := "zio-logging-docs",
     projectName                                := (ThisBuild / name).value,
+    readmeBanner                               := {
+      val logoBase = "https://raw.githubusercontent.com/zio/zio-logging/master/brand"
+      // <picture> lets GitHub swap the lockup per theme: the light lockup's near-black ink would
+      // be invisible on GitHub's dark canvas without the dark variant. Width 572 draws the mark
+      // at exactly 3x its 24-unit grid, so its lines land on whole pixels.
+      s"""|
+          |<picture>
+          |  <source media="(prefers-color-scheme: dark)" srcset="$logoBase/zio-logging-lockup-dark.svg">
+          |  <img alt="ZIO Logging" src="$logoBase/zio-logging-lockup-light.svg" width="572">
+          |</picture>
+          |""".stripMargin
+    },
     mainModuleName                             := (coreJVM / name).value,
     ScalaUnidoc / unidoc / unidocProjectFilter := inProjects(coreJVM, slf4j, slf4jBridge, jpl),
     projectStage                               := ProjectStage.ProductionReady,
     publish / skip                             := false
   )
   .settings(macroDefinitionSettings)
-  .dependsOn(coreJVM, coreJS, slf4j, slf4jBridge, jpl)
+  // SLF4J v1 and v2 modules define classes with the same names, so only v2 is on the docs classpath.
+  .dependsOn(coreJVM, coreJS, slf4j2, slf4j2Bridge, julBridge, jpl)
+  .settings(
+    libraryDependencies ++= Seq(
+      "dev.zio" %% "zio-test"                          % zioVersion.value            % Provided,
+      "dev.zio" %% "zio-config-typesafe"               % zioConfig                   % Provided,
+      "dev.zio" %% "zio-metrics-connectors-prometheus" % zioMetricsConnectorsVersion % Provided
+    )
+  )
   .enablePlugins(WebsitePlugin)
 
 lazy val compileExamplesJob = Def.setting {
