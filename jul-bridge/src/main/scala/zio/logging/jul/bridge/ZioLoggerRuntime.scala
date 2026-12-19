@@ -20,7 +20,7 @@ import zio.{ Cause, Fiber, FiberId, FiberRef, FiberRefs, LogLevel, Runtime, Trac
 
 import java.util.logging.{ Handler, Level, LogRecord }
 
-final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any]) extends Handler {
+final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], config: JULBridgeConfig) extends Handler {
 
   override def publish(record: LogRecord): Unit = {
     if (!isEnabled(record.getLoggerName, record.getLevel)) {
@@ -44,11 +44,15 @@ final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any]) exte
         currentFiber.unsafe.getFiberRefs()
       }
 
-      val logSpan    = zio.LogSpan(name, java.lang.System.currentTimeMillis())
+      val logSpans = if (config.loggerNameLogSpan) {
+        List(zio.LogSpan(name, java.lang.System.currentTimeMillis()))
+      } else {
+        List.empty
+      }
       val loggerName = (zio.logging.loggerNameAnnotationKey -> name)
 
       val fiberRefs = runtime.fiberRefs
-        .updatedAs(fiberId)(FiberRef.currentLogSpan, logSpan :: currentFiberRefs.getOrDefault(FiberRef.currentLogSpan))
+        .updatedAs(fiberId)(FiberRef.currentLogSpan, logSpans ++ currentFiberRefs.getOrDefault(FiberRef.currentLogSpan))
         .updatedAs(fiberId)(
           FiberRef.currentLogAnnotations,
           currentFiberRefs.getOrDefault(FiberRef.currentLogAnnotations) + loggerName

@@ -336,25 +336,39 @@ libraryDependencies += "dev.zio" %% "zio-logging-jul-bridge" % "@VERSION@"
 
 ### JULBridge Entry Points
 
-`JULBridge` has the same family of constructors as `Slf4jBridge`, with the same return types, the same fiber ref propagation rules and the same default config path `logger.filter`:
+`JULBridge` has the same family of constructors as `Slf4jBridge`, with `JULBridgeConfig`, the same return types, the same fiber ref propagation rules, and the same default config paths (`logger.filter` and `logger.bridge`):
 
 ```scala
+case class JULBridgeConfig(fiberRefPropagation: Boolean, loggerNameLogSpan: Boolean)
+
+object JULBridgeConfig {
+  val default: JULBridgeConfig // fiberRefPropagation = true, loggerNameLogSpan = true
+  val config: Config[JULBridgeConfig]
+  def load(configPath: NonEmptyChunk[String] = JULBridge.bridgeConfigPath): ZIO[Any, Config.Error, JULBridgeConfig]
+  def make(configPath: NonEmptyChunk[String] = JULBridge.bridgeConfigPath): ZLayer[Any, Config.Error, JULBridgeConfig]
+}
+
 object JULBridge {
-  val logFilterConfigPath: NonEmptyChunk[String] // "logger", "filter"
+  val bridgeConfigPath: NonEmptyChunk[String] // "logger", "bridge"
+  def bridgeConfigPath(path: NonEmptyChunk[String]): NonEmptyChunk[String]
+  def logFilterConfigPath(path: NonEmptyChunk[String] = zio.logging.loggerConfigPath): NonEmptyChunk[String] // "logger", "filter"
 
   def initialize: ZLayer[Any, Nothing, Unit]
   def init(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit]
-  def init(configPath: NonEmptyChunk[String] = logFilterConfigPath): ZLayer[Any, Config.Error, Unit]
+  def init(filter: LogFilter[Any], config: JULBridgeConfig): ZLayer[Any, Nothing, Unit]
+  def init(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZLayer[Any, Config.Error, Unit]
 
+  @deprecated("use JULBridge.init with JULBridgeConfig", "2.5.5")
   def initializeWithoutFiberRefPropagation: ZLayer[Any, Nothing, Unit]
+  @deprecated("use JULBridge.init with JULBridgeConfig", "2.5.5")
   def initWithoutFiberRefPropagation(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit]
 
-  def make(filter: LogFilter[Any]): ZIO[Any, Nothing, Unit]
-  def make(configPath: NonEmptyChunk[String] = logFilterConfigPath): ZIO[Any, Config.Error, Unit]
+  def make(filter: LogFilter[Any], config: JULBridgeConfig): ZIO[Scope, Nothing, Unit]
+  def make(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZIO[Scope, Config.Error, Unit]
 }
 ```
 
-The JUL filter has the same limits as described in [What the Bridge Filter Sees](#what-the-bridge-filter-sees): it receives the level, the `logger_name` annotation and a `Trace` built from the logger name, while the message, cause and fiber refs are empty. Each record gets a log span and a `logger_name` annotation named after the JUL logger.
+The JUL filter has the same limits as described in [What the Bridge Filter Sees](#what-the-bridge-filter-sees): it receives the level, the `logger_name` annotation and a `Trace` built from the logger name, while the message, cause and fiber refs are empty. Each record gets a `logger_name` annotation and (when `loggerNameLogSpan` is `true`, the default) a log span named after the JUL logger.
 
 To install the JUL bridge with a filter built in code:
 

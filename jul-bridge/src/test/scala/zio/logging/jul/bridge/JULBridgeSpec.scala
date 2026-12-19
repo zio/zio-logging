@@ -207,7 +207,36 @@ object JULBridgeSpec extends ZIOSpecDefault {
           "/"
         )
         Runtime.setConfigProvider(configProvider) >>> JULBridge.init()
-      }
+      },
+      test("logs through jul without loggerNameLogSpan") {
+        for {
+          _      <- (for {
+                      logger <- ZIO.attempt(Logger.getLogger("test.logger"))
+                      _      <- ZIO.logSpan("span")(ZIO.attempt(logger.warning("hello world"))) @@ ZIOAspect
+                                  .annotated("user_id", "uId")
+                    } yield ()).exit
+          output <- ZTestLogger.logOutput
+          lines   = output.map { logEntry =>
+                      LogEntry(
+                        logEntry.spans.map(_.label),
+                        logEntry.logLevel,
+                        logEntry.annotations,
+                        logEntry.message(),
+                        logEntry.cause
+                      )
+                    }
+        } yield assertTrue(
+          lines == Chunk(
+            LogEntry(
+              List("span"),
+              LogLevel.Warning,
+              Map(zio.logging.loggerNameAnnotationKey -> "test.logger", "user_id" -> "uId"),
+              "hello world",
+              Cause.empty
+            )
+          )
+        )
+      }.provide(JULBridge.init(LogFilter.acceptAll, JULBridgeConfig(fiberRefPropagation = true, loggerNameLogSpan = false)))
     ) @@ TestAspect.after(removeExistingHandlers) @@ TestAspect.sequential
 
   def filterTest: ZIO[Any, Nothing, TestResult] =
