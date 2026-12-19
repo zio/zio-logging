@@ -31,7 +31,7 @@ object BridgeApp extends zio.ZIOAppDefault {
 }
 ```
 
-`Slf4jBridge` provides layer entry points (`init` and `initialize`) and scoped effect entry points (`make`, which install the bridge using the runtime of the fiber that runs them). Both can be configured with a `LogFilter` and a `Slf4jBridgeConfig` (either directly or from ZIO `Config`):
+`Slf4jBridge` provides layer entry points (`init` and `initialize`) and scoped effect entry points (`make`), which install the bridge using the runtime of the fiber that runs them. Both can be configured with a `LogFilter` and an `Slf4jBridgeConfig` (either directly or from ZIO `Config`):
 
 | Entry point                        | Type                              | Filter                                           | Bridge config                                                                         |
 | ---------------------------------- | --------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
@@ -42,7 +42,7 @@ object BridgeApp extends zio.ZIOAppDefault {
 | `Slf4jBridge.make(configPath)`     | `ZIO[Scope, Config.Error, Unit]`  | from `<configPath>.filter`, default `logger.filter` | from `<configPath>.bridge`, default `logger.bridge`                                   |
 | `Slf4jBridge.make(filter, config)` | `ZIO[Scope, Nothing, Unit]`       | the given `LogFilter[Any]`                       | the given `Slf4jBridgeConfig`                                                         |
 
-The default root config path is `zio.logging.loggerConfigPath` (`logger`), with sub-paths `Slf4jBridge.logFilterConfigPath()` (`logger.filter`) and `Slf4jBridge.bridgeConfigPath` (`logger.bridge`). When the filter config has no `rootLevel`, the root level is `INFO`. For the full API of every backend and bridge, see [Backends and Bridges](reference-integrations.md).
+The default root config path is `zio.logging.loggerConfigPath` (`logger`), with subpaths `Slf4jBridge.logFilterConfigPath()` (`logger.filter`) and `Slf4jBridge.bridgeConfigPath` (`logger.bridge`). When the filter config has no `rootLevel`, the root level is `INFO`. For the full API of every backend and bridge, see [Backends and Bridges](reference-integrations.md).
 
 When the bridge's layer is built, it captures the current ZIO runtime, including the loggers installed at that moment. Every line that a Java library logs later goes to the loggers in that captured runtime, in particular lines from threads that do not run a ZIO fiber. The logger layer must therefore be built before the bridge layer. The `>>>` and `>+>` operators build their left side first, so put the logger on the left and the bridge on the right:
 
@@ -81,10 +81,10 @@ val loggerNameFormat = loggerName.toLogFormat()
 
 `Slf4jBridgeConfig` supports two boolean options, both `true` by default:
 
-- **`fiberRefPropagation`** (default: `true`): When enabled, propagates ZIO's fiber context (annotations and log spans) to bridged SLF4J log records. See [Fiber-Ref Propagation](#fiber-ref-propagation) for performance trade-offs.
-- **`loggerNameLogSpan`** (default: `true`): When enabled, adds a ZIO `LogSpan` named after the SLF4J logger to each bridged log record.
+- **`fiberRefPropagation`** (default: `true`): When enabled, it propagates ZIO's fiber context (annotations and log spans) to bridged SLF4J log records. See [Fiber-Ref Propagation](#fiber-ref-propagation) for performance trade-offs.
+- **`loggerNameLogSpan`** (default: `true`): When enabled, it adds a ZIO `LogSpan` named after the SLF4J logger to each bridged log record.
 
-Mapping keys in `filter.mappings` contain dots, so quote them. The following HOCON keeps `INFO` and above, only `WARN` and above for HikariCP and the Kafka client, and disables the extra logger-name span:
+Mapping keys in `filter.mappings` contain dots, so quote them. The following HOCON keeps `INFO` and above by default, keeps only `WARN` and above for HikariCP and the Kafka client, and disables the extra logger-name span:
 
 ```hocon
 logger {
@@ -136,14 +136,14 @@ See [How to Set Log Levels Per Package From Config](how-to-log-levels-from-confi
 
 The bridge turns each SLF4J call into one ZIO log record, but SLF4J and ZIO model a log call differently, so not everything carries over:
 
-| SLF4J input                                | In the ZIO log record                                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| Message pattern and arguments              | The message, with `{}` placeholders filled in by SLF4J's `MessageFormatter`                       |
-| `Throwable`, including a trailing argument | The cause, as `Cause.die(throwable)`                                                              |
+| SLF4J input                                | In the ZIO log record                                                                                                      |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Message pattern and arguments              | The message, with `{}` placeholders filled in by SLF4J's `MessageFormatter`                                                |
+| `Throwable`, including a trailing argument | The cause, as `Cause.die(throwable)`                                                                                       |
 | Logger name                                | The `logger_name` annotation, and (when `loggerNameLogSpan` is `true`, the default) an extra log span named after the logger |
-| Level                                      | `TRACE` to `Trace`, `DEBUG` to `Debug`, `INFO` to `Info`, `WARN` to `Warning`, `ERROR` to `Error` |
-| Markers                                    | Dropped; the filter cannot see them either                                                        |
-| MDC values put by Java code                | Ignored; the bridge stores them but never reads them                                              |
+| Level                                      | `TRACE` to `Trace`, `DEBUG` to `Debug`, `INFO` to `Info`, `WARN` to `Warning`, `ERROR` to `Error`                          |
+| Markers                                    | Dropped; the filter cannot see them either                                                                                 |
+| MDC values put by Java code                | Ignored; the bridge stores them but never reads them                                                                       |
 
 The extra log span (enabled by default via `loggerNameLogSpan = true`) means that a format with `LogFormat.spans` prints the SLF4J logger name as a span label on every bridged line. SLF4J 1.7 has no key-value pairs; to attach structured values to library lines, annotate the calling fiber and rely on [fiber-ref propagation](#fiber-ref-propagation).
 
@@ -151,7 +151,7 @@ The extra log span (enabled by default via `loggerNameLogSpan = true`) means tha
 
 A Java library that runs inside a ZIO effect, for example a JDBC driver called in `ZIO.attempt`, logs on the thread of the calling fiber. Fiber-ref propagation lets the bridge read that fiber's state, so the library's lines carry the fiber's log annotations, such as a `LogAnnotation.TraceId` or a `ZIOAspect.annotated` value, and its log spans, just like the fiber's own lines.
 
-By default (`Slf4jBridgeConfig.default`), `fiberRefPropagation` is `true`, so `Slf4jBridge.init`, `Slf4jBridge.initialize`, and `Slf4jBridge.make` enable `RuntimeFlag.CurrentFiber` in their scope. This makes ZIO record in a thread-local which fiber is running on each thread. ZIO documents this runtime flag as having a performance cost, because the thread-local is updated every time a fiber starts or resumes running on a thread. When you do not need fiber annotations on library lines, set `fiberRefPropagation = false` in `Slf4jBridgeConfig` (via `logger.bridge.fiberRefPropagation = false` in config, or `Slf4jBridge.init(filter, Slf4jBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))`): the lines are still logged, but they carry only the logger name, its span (if `loggerNameLogSpan` is `true`), and what was set in the runtime that the bridge captured. (The older `Slf4jBridge.initializeWithoutFiberRefPropagation` and `Slf4jBridge.initWithoutFiberRefPropagation` layers are deprecated in favor of `Slf4jBridge.init` with `Slf4jBridgeConfig`.) Lines logged from threads that run no fiber, such as a library's own thread pool, never carry fiber annotations, whatever configuration you choose.
+By default (`Slf4jBridgeConfig.default`), `fiberRefPropagation` is `true`, so `Slf4jBridge.init`, `Slf4jBridge.initialize`, and `Slf4jBridge.make` enable `RuntimeFlag.CurrentFiber` in their scope. This makes ZIO record in a thread-local which fiber is running on each thread. ZIO documents this runtime flag as having a performance cost, because the thread-local is updated every time a fiber starts or resumes running on a thread. When you do not need fiber annotations on library lines, set `fiberRefPropagation = false` in `Slf4jBridgeConfig` (via `logger.bridge.fiberRefPropagation = false` in config, or `Slf4jBridge.init(filter, Slf4jBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))`): the lines are still logged, but they carry only the logger name, its span (if `loggerNameLogSpan` is `true`), and what was set in the runtime that the bridge captured. The older `Slf4jBridge.initializeWithoutFiberRefPropagation` and `Slf4jBridge.initWithoutFiberRefPropagation` layers are deprecated in favor of `Slf4jBridge.init` with `Slf4jBridgeConfig`. Lines logged from threads that run no fiber, such as a library's own thread pool, never carry fiber annotations, regardless of the configuration.
 
 ## Conflicts With Other SLF4J Bindings
 
