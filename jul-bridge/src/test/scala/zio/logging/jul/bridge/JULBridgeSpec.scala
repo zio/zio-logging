@@ -184,8 +184,47 @@ object JULBridgeSpec extends ZIOSpecDefault {
           )
         )
       }.provide(JULBridge.initializeWithoutFiberRefPropagation),
+      test("logs through jul without fiber ref propagation via JULBridgeConfig") {
+        for {
+          _      <- (for {
+                      logger <- ZIO.attempt(Logger.getLogger("test.logger"))
+                      _      <- ZIO.logSpan("span")(ZIO.attempt(logger.fine("test fine message"))) @@ ZIOAspect
+                                  .annotated("trace_id", "tId")
+                      _      <- ZIO.attempt(logger.warning("hello world")) @@ ZIOAspect.annotated("user_id", "uId")
+                    } yield ()).exit
+          output <- ZTestLogger.logOutput
+          lines   = output.map { logEntry =>
+                      LogEntry(
+                        logEntry.spans.map(_.label),
+                        logEntry.logLevel,
+                        logEntry.annotations,
+                        logEntry.message(),
+                        logEntry.cause
+                      )
+                    }
+        } yield assertTrue(
+          lines == Chunk(
+            LogEntry(
+              List("test.logger"),
+              LogLevel.Debug,
+              Map(zio.logging.loggerNameAnnotationKey -> "test.logger"),
+              "test fine message",
+              Cause.empty
+            ),
+            LogEntry(
+              List("test.logger"),
+              LogLevel.Warning,
+              Map(zio.logging.loggerNameAnnotationKey -> "test.logger"),
+              "hello world",
+              Cause.empty
+            )
+          )
+        )
+      }.provide(
+        JULBridge.init(LogFilter.acceptAll, JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))
+      ),
       test("logs through slf4j with filter") {
-        filterTest
+        filterTest()
       }.provide(
         JULBridge.init(
           LogFilter.logLevelByName(
@@ -196,13 +235,28 @@ object JULBridgeSpec extends ZIOSpecDefault {
         )
       ),
       test("logs through slf4j with filter from config") {
-        filterTest
+        filterTest()
       }.provide {
         val configProvider: ConfigProvider = ConfigProvider.fromMap(
           Map(
             "logger/filter/rootLevel"                 -> "DEBUG",
             "logger/filter/mappings/test.logger"      -> "INFO",
             "logger/filter/mappings/test.test.logger" -> "WARN"
+          ),
+          "/"
+        )
+        Runtime.setConfigProvider(configProvider) >>> JULBridge.init()
+      },
+      test("logs through jul with filter from config with disabled loggerNameLogSpan and fiberRefPropagation") {
+        filterTest(JULBridgeConfig(loggerNameLogSpan = false, fiberRefPropagation = false))
+      }.provide {
+        val configProvider: ConfigProvider = ConfigProvider.fromMap(
+          Map(
+            "logger/filter/rootLevel"                 -> "DEBUG",
+            "logger/filter/mappings/test.logger"      -> "INFO",
+            "logger/filter/mappings/test.test.logger" -> "WARN",
+            "logger/bridge/loggerNameLogSpan"         -> "false",
+            "logger/bridge/fiberRefPropagation"       -> "false"
           ),
           "/"
         )
@@ -236,17 +290,19 @@ object JULBridgeSpec extends ZIOSpecDefault {
             )
           )
         )
-      }.provide(JULBridge.init(LogFilter.acceptAll, JULBridgeConfig(fiberRefPropagation = true, loggerNameLogSpan = false)))
+      }.provide(
+        JULBridge.init(LogFilter.acceptAll, JULBridgeConfig(fiberRefPropagation = true, loggerNameLogSpan = false))
+      )
     ) @@ TestAspect.after(removeExistingHandlers) @@ TestAspect.sequential
 
-  def filterTest: ZIO[Any, Nothing, TestResult] =
+  def filterTest(config: JULBridgeConfig = JULBridgeConfig.default): ZIO[Any, Nothing, TestResult] =
     for {
       _      <- (for {
                   logger1 <- ZIO.attempt(Logger.getLogger("test.abc"))
                   logger2 <- ZIO.attempt(Logger.getLogger("test.logger.def"))
                   logger3 <- ZIO.attempt(Logger.getLogger("test.test.logger.xyz"))
-                  _       <- ZIO.attempt(logger1.fine("test debug message"))
-                  _       <- ZIO.attempt(logger1.warning("test warning message"))
+                  _       <- ZIO.attempt(logger1.fine("test debug message")) @@ ZIOAspect.annotated("user_id", "uId")
+                  _       <- ZIO.attempt(logger1.warning("test warning message")) @@ ZIOAspect.annotated("user_id", "uId")
                   _       <- ZIO.attempt(logger2.fine("hello2 world fine"))
                   _       <- ZIO.attempt(logger2.warning("hello2 world warning"))
                   _       <- ZIO.attempt(logger3.info("hello3 world info"))
@@ -254,8 +310,14 @@ object JULBridgeSpec extends ZIOSpecDefault {
                 } yield ()).exit
       output <- ZTestLogger.logOutput
       lines   = output.map { logEntry =>
+                  val logSpans = if (config.loggerNameLogSpan) {
+                    logEntry.spans.map(_.label)
+                  } else {
+                    List.empty
+                  }
+
                   LogEntry(
-                    logEntry.spans.map(_.label),
+                    logSpans,
                     logEntry.logLevel,
                     logEntry.annotations,
                     logEntry.message(),
@@ -265,28 +327,30 @@ object JULBridgeSpec extends ZIOSpecDefault {
     } yield assertTrue(
       lines == Chunk(
         LogEntry(
-          List("test.abc"),
+          if (config.loggerNameLogSpan) List("test.abc") else List.empty,
           LogLevel.Debug,
-          Map(zio.logging.loggerNameAnnotationKey -> "test.abc"),
+          if (config.fiberRefPropagation) Map(zio.logging.loggerNameAnnotationKey -> "test.abc", "user_id" -> "uId")
+          else Map(zio.logging.loggerNameAnnotationKey                            -> "test.abc"),
           "test debug message",
           Cause.empty
         ),
         LogEntry(
-          List("test.abc"),
+          if (config.loggerNameLogSpan) List("test.abc") else List.empty,
           LogLevel.Warning,
-          Map(zio.logging.loggerNameAnnotationKey -> "test.abc"),
+          if (config.fiberRefPropagation) Map(zio.logging.loggerNameAnnotationKey -> "test.abc", "user_id" -> "uId")
+          else Map(zio.logging.loggerNameAnnotationKey                            -> "test.abc"),
           "test warning message",
           Cause.empty
         ),
         LogEntry(
-          List("test.logger.def"),
+          if (config.loggerNameLogSpan) List("test.logger.def") else List.empty,
           LogLevel.Warning,
           Map(zio.logging.loggerNameAnnotationKey -> "test.logger.def"),
           "hello2 world warning",
           Cause.empty
         ),
         LogEntry(
-          List("test.test.logger.xyz"),
+          if (config.loggerNameLogSpan) List("test.test.logger.xyz") else List.empty,
           LogLevel.Warning,
           Map(zio.logging.loggerNameAnnotationKey -> "test.test.logger.xyz"),
           "hello3 world warning",

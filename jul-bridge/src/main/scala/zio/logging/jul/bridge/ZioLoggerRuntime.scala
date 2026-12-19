@@ -44,7 +44,7 @@ final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], conf
         currentFiber.unsafe.getFiberRefs()
       }
 
-      val logSpans = if (config.loggerNameLogSpan) {
+      val logSpans   = if (config.loggerNameLogSpan) {
         List(zio.LogSpan(name, java.lang.System.currentTimeMillis()))
       } else {
         List.empty
