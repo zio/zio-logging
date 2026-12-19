@@ -2,7 +2,7 @@ object Versions {
   val slf4jVersion                  = "1.7.36"
   val slf4j2Version                 = "2.0.20"
   val logbackVersion                = "1.2.13"
-  val logback2Version               = "1.6.8"
+  val logback2Version               = "1.6.10"
   val scalaCollectionCompatVersion  = "2.14.0"
   val logstashLogbackEncoderVersion = "6.6"
   val scalaJavaTimeVersion          = "2.11.0"
@@ -10,6 +10,6 @@ object Versions {
   val zioConfig                     = "4.1.3"
   val zioParser                     = "0.1.13"
   val zioPrelude                    = "1.0.0-RC49"
-  val zioHttp                       = "3.12.0"
+  val zioHttp                       = "3.12.1"
   val log4jVersion                  = "2.26.1"
 }
