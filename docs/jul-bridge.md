@@ -31,19 +31,18 @@ object BridgeApp extends zio.ZIOAppDefault {
 }
 ```
 
-`JULBridge` has the same entry points as the SLF4J bridges. The `JULBridge.init` and `JULBridge.initialize` layers are the usual choice. The `WithoutFiberRefPropagation` layers skip the per-fiber context described in [Fiber-Ref Propagation](#fiber-ref-propagation). The `JULBridge.make` effects install the bridge from inside a running program, using the runtime of the fiber that runs them:
+`JULBridge` has the same entry points as the SLF4J bridges: layer constructors (`init` and `initialize`) and scoped effect entry points (`make`, which install the bridge using the runtime of the fiber that runs them). Both can be configured with a `LogFilter` and a `JULBridgeConfig` (either directly or from ZIO `Config`):
 
-| Entry point                                        | Type                              | Filter                                    | Fiber-ref propagation |
-| -------------------------------------------------- | --------------------------------- | ----------------------------------------- | --------------------- |
-| `JULBridge.init(configPath)`                       | `ZLayer[Any, Config.Error, Unit]` | from config, default path `logger.filter` | yes                   |
-| `JULBridge.init(filter)`                           | `ZLayer[Any, Nothing, Unit]`      | the given `LogFilter[Any]`                | yes                   |
-| `JULBridge.initialize`                             | `ZLayer[Any, Nothing, Unit]`      | none, every level is accepted             | yes                   |
-| `JULBridge.initWithoutFiberRefPropagation(filter)` | `ZLayer[Any, Nothing, Unit]`      | the given `LogFilter[Any]`                | no                    |
-| `JULBridge.initializeWithoutFiberRefPropagation`   | `ZLayer[Any, Nothing, Unit]`      | none, every level is accepted             | no                    |
-| `JULBridge.make(configPath)`                       | `ZIO[Any, Config.Error, Unit]`    | from config, default path `logger.filter` | no                    |
-| `JULBridge.make(filter)`                           | `ZIO[Any, Nothing, Unit]`         | the given `LogFilter[Any]`                | no                    |
+| Entry point                      | Type                              | Filter                                           | Bridge config                                                                       |
+| -------------------------------- | --------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `JULBridge.init(configPath)`     | `ZLayer[Any, Config.Error, Unit]` | from `<configPath>.filter`, default `logger.filter` | from `<configPath>.bridge`, default `logger.bridge`                                 |
+| `JULBridge.init(filter)`         | `ZLayer[Any, Nothing, Unit]`      | the given `LogFilter[Any]`                       | `JULBridgeConfig.default` (`fiberRefPropagation = true`, `loggerNameLogSpan = true`) |
+| `JULBridge.init(filter, config)` | `ZLayer[Any, Nothing, Unit]`      | the given `LogFilter[Any]`                       | the given `JULBridgeConfig`                                                         |
+| `JULBridge.initialize`           | `ZLayer[Any, Nothing, Unit]`      | none, every level is accepted                    | `JULBridgeConfig.default` (`fiberRefPropagation = true`, `loggerNameLogSpan = true`) |
+| `JULBridge.make(configPath)`     | `ZIO[Scope, Config.Error, Unit]`  | from `<configPath>.filter`, default `logger.filter` | from `<configPath>.bridge`, default `logger.bridge`                                 |
+| `JULBridge.make(filter, config)` | `ZIO[Scope, Nothing, Unit]`       | the given `LogFilter[Any]`                       | the given `JULBridgeConfig`                                                         |
 
-The default config path is also available as the value `JULBridge.logFilterConfigPath`. When the config has no `rootLevel`, the root level is `INFO`. For the full API of every backend and bridge, see [Backends and Bridges](reference-integrations.md).
+The default root config path is `zio.logging.loggerConfigPath` (`logger`), with sub-paths `JULBridge.logFilterConfigPath()` (`logger.filter`) and `JULBridge.bridgeConfigPath` (`logger.bridge`). When the filter config has no `rootLevel`, the root level is `INFO`. For the full API of every backend and bridge, see [Backends and Bridges](reference-integrations.md).
 
 When the bridge's layer is built, it captures the current ZIO runtime, including the loggers installed at that moment, and every JUL record logged later goes to the loggers in that runtime. Build the logger layer first by putting it on the left of `>>>` or `>+>`, which build their left side first:
 
@@ -89,7 +88,14 @@ val logFilterConfig = LogFilter.LogLevelByNameConfig(
 val logFilter: LogFilter[String] = logFilterConfig.toFilter
 ```
 
-`JULBridge.init()` reads the same filter from config, using the `rootLevel` and `mappings` keys under `logger.filter`. Mapping keys contain dots, so quote them. The following HOCON keeps `INFO` and above, but only `WARN` and above for the OpenTelemetry SDK:
+`JULBridge.init()` reads both the log filter from `logger.filter` (`rootLevel` and `mappings` keys) and `JULBridgeConfig` from `logger.bridge`.
+
+`JULBridgeConfig` supports two boolean options, both `true` by default:
+
+- **`fiberRefPropagation`** (default: `true`): When enabled, propagates ZIO's fiber context (annotations and log spans) to bridged JUL log records.
+- **`loggerNameLogSpan`** (default: `true`): When enabled, adds a ZIO `LogSpan` named after the JUL logger to each bridged log record.
+
+Mapping keys in `filter.mappings` contain dots, so quote them. The following HOCON keeps `INFO` and above, only `WARN` and above for the OpenTelemetry SDK, and disables the extra logger-name span:
 
 ```hocon
 logger {
@@ -99,14 +105,31 @@ logger {
       "io.opentelemetry" = WARN
     }
   }
+
+  bridge {
+    fiberRefPropagation = true
+    loggerNameLogSpan = false
+  }
 }
+```
+
+You can also pass `JULBridgeConfig` directly in Scala:
+
+```scala mdoc:compile-only
+import zio.logging.LogFilter
+import zio.logging.jul.bridge.{ JULBridge, JULBridgeConfig }
+
+val bridgeLayer = JULBridge.init(
+  LogFilter.acceptAll,
+  JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = false)
+)
 ```
 
 The bridge loads this block with `ZIO.config`, from the `ConfigProvider` of the runtime, so install a provider such as `TypesafeConfigProvider` before the bridge. See [How to Set Log Levels Per Package From Config](how-to-log-levels-from-config.md) for a complete setup.
 
 ## Levels and Messages
 
-Each JUL record becomes one ZIO log record. The record's logger name becomes the `logger_name` annotation and an extra log span named after the logger, and its `Throwable`, when there is one, becomes the cause as `Cause.die(throwable)`. JUL levels map to ZIO levels as follows:
+Each JUL record becomes one ZIO log record. The record's logger name becomes the `logger_name` annotation and (when `loggerNameLogSpan` is `true`, the default) an extra log span named after the logger, and its `Throwable`, when there is one, becomes the cause as `Cause.die(throwable)`. JUL levels map to ZIO levels as follows:
 
 | JUL `Level`     | ZIO `LogLevel` |
 | --------------- | -------------- |
@@ -127,7 +150,7 @@ The bridge uses the record's raw message. JUL parameters are not substituted, so
 
 ## Fiber-Ref Propagation
 
-A Java library that runs inside a ZIO effect logs on the thread of the calling fiber. Fiber-ref propagation lets the bridge read that fiber's state, so the library's lines carry the fiber's log annotations and log spans. The `JULBridge.init` and `JULBridge.initialize` layers turn it on by adding `Runtime.enableCurrentFiber`, which makes ZIO record in a thread-local which fiber is running on each thread; ZIO documents this runtime flag as having a performance cost. The `WithoutFiberRefPropagation` layers and the `JULBridge.make` effects do not enable it, and their lines carry only the logger name, its span, and what was set in the runtime that the bridge captured. Lines logged from threads that run no fiber never carry fiber annotations. The [SLF4J v2 bridge page](slf4j2-bridge.md#fiber-ref-propagation) describes the trade-off in more detail.
+A Java library that runs inside a ZIO effect logs on the thread of the calling fiber. Fiber-ref propagation lets the bridge read that fiber's state, so the library's lines carry the fiber's log annotations and log spans. By default (`JULBridgeConfig.default`), `fiberRefPropagation` is `true`, so `JULBridge.init`, `JULBridge.initialize`, and `JULBridge.make` enable `RuntimeFlag.CurrentFiber` in their scope, which makes ZIO record in a thread-local which fiber is running on each thread; ZIO documents this runtime flag as having a performance cost. When you do not need fiber annotations on library lines, set `fiberRefPropagation = false` in `JULBridgeConfig` (via `logger.bridge.fiberRefPropagation = false` in config, or `JULBridge.init(filter, JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))`), and the lines carry only the logger name, its span (if `loggerNameLogSpan` is `true`), and what was set in the runtime that the bridge captured. (The older `JULBridge.initializeWithoutFiberRefPropagation` and `JULBridge.initWithoutFiberRefPropagation` layers are deprecated in favor of `JULBridge.init` with `JULBridgeConfig`.) Lines logged from threads that run no fiber never carry fiber annotations. The [SLF4J v2 bridge page](slf4j2-bridge.md#fiber-ref-propagation) describes the trade-off in more detail.
 
 ## Examples
 
