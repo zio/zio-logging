@@ -114,6 +114,15 @@ object LogFormatPatternSpec extends ZIOSpecDefault {
           )
         )
       )
+    },
+    test("parse pattern with color in any case from string") {
+      assertTrue(
+        Pattern.parse("%color{RED}{%message}") == Right(Pattern.Color(LogColor.RED, Pattern.LogMessage)),
+        Pattern.parse("%color{red}{%message}") == Right(Pattern.Color(LogColor.RED, Pattern.LogMessage)),
+        Pattern.parse("%color{Red}{%message}") == Right(Pattern.Color(LogColor.RED, Pattern.LogMessage)),
+        Pattern.parse("%color{cyan}{%message}") == Right(Pattern.Color(LogColor.CYAN, Pattern.LogMessage)),
+        Pattern.parse("%color{unknown}{%message}").isLeft
+      )
     }
   )
 }
