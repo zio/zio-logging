@@ -137,6 +137,37 @@ object LogFilterSpec extends ZIOSpecDefault {
         testFilter(filter, "e.f.g.Exec.exec", LogLevel.Debug, Assertion.isFalse) &&
         testFilter(filter, "e.f.g.Exec.exec", LogLevel.Error, Assertion.isTrue)
       },
+      test("any string pattern with prefix, suffix, and multiple wildcards") {
+        val filter: LogFilter[String] = LogFilter.logLevelByName(
+          LogLevel.Info,
+          "com.example.User*"      -> LogLevel.Debug,
+          "com.example.*Repo"      -> LogLevel.Debug,
+          "com.example.Order*Impl" -> LogLevel.Debug,
+          "com.example.*Audit*"    -> LogLevel.Debug,
+          "com.example.a*b*c"      -> LogLevel.Debug
+        )
+
+        testFilter(filter, "com.example.User.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.UserService.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.FooUser.exec", LogLevel.Debug, Assertion.isFalse) &&
+        testFilter(filter, "com.example.FooUserService.exec", LogLevel.Debug, Assertion.isFalse) &&
+        testFilter(filter, "com.example.Repo.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.ItemRepo.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.ItemRepoV2.exec", LogLevel.Debug, Assertion.isFalse) &&
+        testFilter(filter, "com.example.OrderImpl.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.OrderServiceImpl.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.OrderImplImpl.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.MyOrderImpl.exec", LogLevel.Debug, Assertion.isFalse) &&
+        testFilter(filter, "com.example.OrderImplV2.exec", LogLevel.Debug, Assertion.isFalse) &&
+        testFilter(filter, "com.example.Audit.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.ItemAuditService.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.abc.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.axbybzc.exec", LogLevel.Debug, Assertion.isTrue) &&
+        testFilter(filter, "com.example.ab.exec", LogLevel.Debug, Assertion.isFalse) &&
+        testFilterAnnotation(filter, "com.example.User", LogLevel.Debug, Assertion.isTrue) &&
+        testFilterAnnotation(filter, "com.example.UserService", LogLevel.Debug, Assertion.isTrue) &&
+        testFilterAnnotation(filter, "com.example.FooUser", LogLevel.Debug, Assertion.isFalse)
+      },
       test("any string and globstar patterns") {
         val filter: LogFilter[String] = LogFilter.logLevelByName(
           LogLevel.Debug,

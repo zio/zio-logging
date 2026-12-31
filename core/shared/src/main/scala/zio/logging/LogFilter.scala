@@ -520,13 +520,21 @@ object LogFilter {
           l.startsWith(m) || compareRoutes(l, m) || globStarCompare(ls, m)
       }
 
-    @tailrec
-    def anystringCompare(l: String, m: List[String]): Boolean = m match {
-      case mh :: ms =>
-        val startOfMh = l.indexOfSlice(mh)
-        if (startOfMh >= 0) anystringCompare(l.drop(startOfMh + mh.size), ms)
-        else false
-      case Nil      => l.isEmpty()
+    def anystringCompare(l: String, m: List[String]): Boolean = {
+      @tailrec
+      def matchRest(rest: String, parts: List[String]): Boolean = parts match {
+        case Nil         => rest.isEmpty
+        case last :: Nil => rest.endsWith(last)
+        case mid :: ms   =>
+          val idx = rest.indexOf(mid)
+          idx >= 0 && matchRest(rest.drop(idx + mid.length), ms)
+      }
+
+      m match {
+        case Nil          => l.isEmpty
+        case head :: Nil  => l == head
+        case head :: tail => l.startsWith(head) && matchRest(l.drop(head.length), tail)
+      }
     }
 
     @tailrec
@@ -539,7 +547,7 @@ object LogFilter {
         case (lh :: ls, mh :: ms) if !mh.contains("*") =>
           lh == mh && compareRoutes(ls, ms)
         case (lh :: ls, mh :: ms)                      =>
-          anystringCompare(lh, mh.split('*').toList) && compareRoutes(ls, ms)
+          anystringCompare(lh, mh.split("\\*", -1).toList) && compareRoutes(ls, ms)
       }
 
     l.startsWith(m) || compareRoutes(l, m)
