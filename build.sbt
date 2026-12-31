@@ -37,7 +37,7 @@ inThisBuild(
       ),
       Developer("justcoon", "Peter Kotula", "peto.kotula@yahoo.com", url("https://github.com/justcoon"))
     ),
-    zioVersion             := "2.1.28",
+    zioVersion             := "2.2.0",
     scala213               := "2.13.18"
   )
 )
