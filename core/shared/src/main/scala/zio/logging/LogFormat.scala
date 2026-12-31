@@ -295,6 +295,26 @@ object LogFormat {
       }(builder)
   }
 
+  private def sameFormatter(a: DateTimeFormatter, b: DateTimeFormatter): Boolean =
+    (a eq b) || (
+      a.toString == b.toString &&
+        a.getLocale == b.getLocale &&
+        a.getDecimalStyle == b.getDecimalStyle &&
+        a.getZone == b.getZone &&
+        a.getChronology == b.getChronology &&
+        a.getResolverStyle == b.getResolverStyle
+    )
+
+  private def formatterHashCode(f: DateTimeFormatter): Int =
+    (
+      f.toString,
+      f.getLocale,
+      f.getDecimalStyle,
+      f.getZone,
+      f.getChronology,
+      f.getResolverStyle
+    ).hashCode()
+
   private[logging] final case class TimestampFormat(formatter: DateTimeFormatter) extends LogFormat {
     override private[logging] def unsafeFormat(builder: LogAppender): ZLogger[String, Unit] =
       makeLogger { (builder, _, _, _, _, _, _, _, _) =>
@@ -303,6 +323,13 @@ object LogFormat {
 
         builder.appendText(value)
       }(builder)
+
+    override def equals(other: Any): Boolean = other match {
+      case that: TimestampFormat => sameFormatter(formatter, that.formatter)
+      case _                     => false
+    }
+
+    override def hashCode(): Int = formatterHashCode(formatter)
   }
 
   private[logging] final case class LabelFormat(label: String, format: LogFormat) extends LogFormat {
@@ -532,6 +559,13 @@ object LogFormat {
       override val name = Timestamp.name
 
       override val toLogFormat: LogFormat = LogFormat.timestamp(formatter)
+
+      override def equals(other: Any): Boolean = other match {
+        case that: Timestamp => sameFormatter(formatter, that.formatter)
+        case _               => false
+      }
+
+      override def hashCode(): Int = formatterHashCode(formatter)
     }
 
     /** The name of the `%timestamp` element. */

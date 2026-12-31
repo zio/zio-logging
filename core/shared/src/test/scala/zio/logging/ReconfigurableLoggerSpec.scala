@@ -71,6 +71,26 @@ object ReconfigurableLoggerSpec extends ZIOSpecDefault {
           )
       } yield result
 
+    },
+    test("does not rebuild logger when config with %timestamp{pattern} is unchanged") {
+      val provider = ConfigProvider.fromMap(Map("logger/format" -> "%timestamp{HH:mm:ss} %message"), "/")
+
+      for {
+        loads  <- Ref.make(0)
+        builds <- Ref.make(0)
+        _      <- ZIO.scoped[Any] {
+                    for {
+                      _ <- ReconfigurableLogger.make[Any, Config.Error, String, Any, ConsoleLoggerConfig](
+                             loads.update(_ + 1) *> ConsoleLoggerConfig.load().withConfigProvider(provider),
+                             (config, _) => builds.update(_ + 1) *> makeConsoleLogger(config),
+                             Schedule.fixed(100.millis)
+                           )
+                      _ <- loads.get.repeat(Schedule.spaced(20.millis) && Schedule.recurUntil(_ >= 3))
+                    } yield ()
+                  }
+        l      <- loads.get
+        b      <- builds.get
+      } yield assertTrue(l >= 3, b == 1)
     }
   ) @@ TestAspect.withLiveClock
 }
