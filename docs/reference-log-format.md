@@ -256,7 +256,7 @@ val parsed: Either[String, LogFormat] =
 | `LogColor.RESET`   | `val RESET: LogColor`          | The reset code, which ends the current color. Use it for levels that should not be colored. |
 | `LogColor.config`  | `val config: Config[LogColor]` | Reads a color name from a string, in any case, such as `red` or `RED`.                      |
 
-`LogColor.config` accepts any case, but the `%color{...}` element of a format string accepts only upper-case names.
+Both `LogColor.config` and the `%color{...}` element of a format string accept color names in any case.
 
 The default highlighter of `LogFormat#highlight` writes FATAL in white. The following highlighter gives FATAL its own color and leaves TRACE uncolored:
 

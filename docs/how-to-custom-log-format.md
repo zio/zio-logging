@@ -122,7 +122,7 @@ logger {
 }
 ```
 
-`%fixed{5}{%level}` is `LogFormat.level.fixed(5)`, `%name` is the logger name taken from the annotation or the trace, and `%kv{user_id}` is `LogFormat.anyAnnotation("user_id")`. A bare `%cause` writes nothing on lines without an error, but the space before it is still written, so those lines end with a trailing space. If you want a `cause=` key, write `%label{cause}{%cause}`, which is written only on lines with an error. For colors, the names in `%color{...}` are upper case: `%color{BLUE}{%timestamp}` parses and `%color{blue}{%timestamp}` does not.
+`%fixed{5}{%level}` is `LogFormat.level.fixed(5)`, `%name` is the logger name taken from the annotation or the trace, and `%kv{user_id}` is `LogFormat.anyAnnotation("user_id")`. A bare `%cause` writes nothing on lines without an error, but the space before it is still written, so those lines end with a trailing space. If you want a `cause=` key, write `%label{cause}{%cause}`, which is written only on lines with an error. For colors, the names in `%color{...}` accept any case: `%color{BLUE}{%timestamp}` and `%color{blue}{%timestamp}` both parse.
 
 `consoleLogger()`, with no arguments, reads this key from the application's `ConfigProvider` (see [How to Set Log Levels Per Package From Config](how-to-log-levels-from-config.md)). A typo in the pattern fails the whole logger at startup with a configuration error, so check the string first with `LogFormat.Pattern.parse`:
 

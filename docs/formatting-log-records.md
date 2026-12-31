@@ -33,7 +33,7 @@ The string representation of a `LogFormat` uses the following tokens:
 | %fiberId                                 | Fiber name, such as `zio-fiber-7`                                                                                                                                          |
 | %fixed\{size\}\{format\}                 | Fixed size for format,<br/>example: `%fixed{7}{%level}`                                                                                                                    |
 | %label\{name\}\{format\}                 | Labeled format, example: `%label{abcSpan}{%span{abc}}`. When `format` contains `%cause`, the label is written only for events with a cause                                 |
-| %color\{LogColor\}\{format\}             | Colored format, log color values in upper case: `RED`, `BLUE`, `YELLOW`, `CYAN`, `GREEN`, `MAGENTA`, `WHITE`, `RESET`,<br/>example: `%color{CYAN}{%timestamp}`             |
+| %color\{LogColor\}\{format\}             | Colored format, log color values (case-insensitive): `RED`, `BLUE`, `YELLOW`, `CYAN`, `GREEN`, `MAGENTA`, `WHITE`, `RESET`,<br/>example: `%color{CYAN}{%timestamp}` |
 | %level                                   | Log level                                                                                                                                                                  |
 | %name                                    | Logger name (from the `logger_name` annotation or `Trace`)                                                                                                                 |
 | %line                                    | Line number of the log call (from `Trace`)                                                                                                                                 |
@@ -65,12 +65,12 @@ The parsed form of a format string is a `LogFormat.Pattern`. See [LogFormat.Patt
 When a format string does not parse, `LogFormat.config` fails with `Expected a LogFormat, but found <the string>`, without the position of the error. These rules cover the cases that most often fail or surprise:
 
 - Plain text cannot contain a bare `%`, `{` or `}`. Write `%%`, `%{` and `%}` instead, as in `100%% done` or `%{id%}`. The name in `%label{name}` cannot contain these characters at all.
-- Color names in `%color{...}` must be upper case. `%color{RED}{%level}` parses, `%color{red}{%level}` does not. Only `LogColor.config`, which reads a single color value, accepts any case.
+- Color names in `%color{...}` accept any case, just like `LogColor.config`. Both `%color{RED}{%level}` and `%color{red}{%level}` parse.
 - When the inner format of `%label{name}{...}` contains `%cause` directly, the whole label is written only for events that have a cause. This keeps `cause=` out of ordinary lines, but it also means that `%label{message}{%message %cause}` writes nothing for events without a cause. Give `%cause` a label of its own. When `%cause` is nested inside another element, as in `%label{cause}{%highlight{%cause}}`, the label is written on every line.
 - `%kvs` leaves out the `logger_name` annotation; `%name` writes the logger name instead. To write it as a key-value, add `%kv{logger_name}`.
 - The argument of `%timestamp{...}` must be a valid `DateTimeFormatter` pattern, and the size in `%fixed{...}` must be a number.
 
-To check a pattern before it reaches a configuration file, parse it with `LogFormat.Pattern.parse`. The upper-case color name parses and the lower-case one does not:
+To check a pattern before it reaches a configuration file, parse it with `LogFormat.Pattern.parse`. Color names work in any case:
 
 ```scala mdoc
 LogFormat.Pattern.parse("%color{RED}{%level} 100%% done").isRight

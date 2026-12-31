@@ -677,7 +677,7 @@ object LogFormat {
 
     /**
      * The `%color{COLOR}{...}` element: the inner pattern in the given color. `COLOR` is one of `RED`, `BLUE`,
-     * `YELLOW`, `CYAN`, `GREEN`, `MAGENTA`, `WHITE` or `RESET`, in upper case: `%color{red}{...}` does not parse.
+     * `YELLOW`, `CYAN`, `GREEN`, `MAGENTA`, `WHITE` or `RESET`, in any case, such as `RED` or `red`.
      */
     final case class Color(color: LogColor, pattern: Pattern) extends Arg {
 
@@ -773,7 +773,7 @@ object LogFormat {
 
     private val logColorSyntax = stringSyntax
       .transformEither(
-        v => LogColor.logColorMapping.get(v).toRight(s"Unknown value: $v"),
+        v => LogColor.logColorMapping.get(v.toUpperCase).toRight(s"Unknown value: $v"),
         (v: LogColor) => Right(v.getClass.getSimpleName)
       )
 
