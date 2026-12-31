@@ -114,6 +114,20 @@ object LogFormatPatternSpec extends ZIOSpecDefault {
           )
         )
       )
+    },
+    test("structural equality for timestamp patterns") {
+      val p1 = Pattern.parse("%timestamp{HH:mm:ss} %message")
+      val p2 = Pattern.parse("%timestamp{HH:mm:ss} %message")
+      val p3 = Pattern.parse("%timestamp{HH:mm:ss.SSS} %message")
+
+      assertTrue(
+        p1 == p2,
+        p1.hashCode == p2.hashCode,
+        p1 != p3,
+        p1.map(_.toLogFormat) == p2.map(_.toLogFormat),
+        p1.map(_.toLogFormat).hashCode == p2.map(_.toLogFormat).hashCode,
+        p1.map(_.toLogFormat) != p3.map(_.toLogFormat)
+      )
     }
   )
 }

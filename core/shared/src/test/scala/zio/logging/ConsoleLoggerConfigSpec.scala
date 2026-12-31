@@ -36,10 +36,8 @@ object ConsoleLoggerConfigSpec extends ZIOSpecDefault {
     },
     test("equals config with same sources") {
 
-      // "%highlight{%timestamp{yyyy-MM-dd'T'HH:mm:ssZ} %fixed{7}{%level} [%fiberId] %name:%line %message %cause}" //FIXME
-
       val logFormat =
-        "%highlight{%timestamp %fixed{7}{%level} [%fiberId] %name:%line %message %cause}"
+        "%highlight{%timestamp{yyyy-MM-dd'T'HH:mm:ssZ} %fixed{7}{%level} [%fiberId] %name:%line %message %cause}"
 
       val configProvider: ConfigProvider = ConfigProvider.fromMap(
         Map(
@@ -56,6 +54,7 @@ object ConsoleLoggerConfigSpec extends ZIOSpecDefault {
         c2 <- configProvider.load(ConsoleLoggerConfig.config.nested("logger"))
       } yield assertTrue(
         c1.format == c2.format,
+        c1.format.hashCode == c2.format.hashCode,
         c1 === c2
       )
     },
