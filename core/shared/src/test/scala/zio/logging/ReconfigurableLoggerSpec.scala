@@ -76,19 +76,21 @@ object ReconfigurableLoggerSpec extends ZIOSpecDefault {
       val provider = ConfigProvider.fromMap(Map("logger/format" -> "%timestamp{HH:mm:ss} %message"), "/")
 
       for {
-        count <- Ref.make(0)
-        _     <- ZIO.scoped[Any] {
-                   for {
-                     _ <- ReconfigurableLogger.make[Any, Config.Error, String, Any, ConsoleLoggerConfig](
-                            ConsoleLoggerConfig.load().withConfigProvider(provider),
-                            (config, _) => count.update(_ + 1) *> makeConsoleLogger(config),
-                            Schedule.fixed(100.millis)
-                          )
-                     _ <- ZIO.sleep(500.millis)
-                   } yield ()
-                 }
-        n     <- count.get
-      } yield assertTrue(n == 1)
+        loads  <- Ref.make(0)
+        builds <- Ref.make(0)
+        _      <- ZIO.scoped[Any] {
+                    for {
+                      _ <- ReconfigurableLogger.make[Any, Config.Error, String, Any, ConsoleLoggerConfig](
+                             loads.update(_ + 1) *> ConsoleLoggerConfig.load().withConfigProvider(provider),
+                             (config, _) => builds.update(_ + 1) *> makeConsoleLogger(config),
+                             Schedule.fixed(100.millis)
+                           )
+                      _ <- loads.get.repeat(Schedule.spaced(20.millis) && Schedule.recurUntil(_ >= 3))
+                    } yield ()
+                  }
+        l      <- loads.get
+        b      <- builds.get
+      } yield assertTrue(l >= 3, b == 1)
     }
   ) @@ TestAspect.withLiveClock
 }
