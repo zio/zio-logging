@@ -54,7 +54,7 @@ object Slf4jFromConfigApp extends ZIOAppDefault {
 }
 ```
 
-`Slf4jBridge.init()` reads the filter from `logger.filter`, which is also available as the `Slf4jBridge.logFilterConfigPath` value. When the application keeps its logging settings under another key, pass the path as a `NonEmptyChunk[String]`. The following layer reads both the console logger's settings and the bridge's filter from under `app.logger`:
+`Slf4jBridge.init()` reads the filter from `logger.filter` (also returned by `Slf4jBridge.logFilterConfigPath()`) and the bridge settings from `logger.bridge` (also available as `Slf4jBridge.bridgeConfigPath`). When the application keeps its logging settings under another key, pass that root path as a `NonEmptyChunk[String]`. The following layer reads both the console logger's settings and the bridge's filter and settings from under `app.logger`:
 
 ```scala mdoc:compile-only
 import zio.NonEmptyChunk
@@ -62,7 +62,7 @@ import zio.NonEmptyChunk
 val appPathLogging =
   Runtime.removeDefaultLoggers >>>
     consoleJsonLogger(NonEmptyChunk("app", "logger")) >+>
-    Slf4jBridge.init(NonEmptyChunk("app", "logger", "filter"))
+    Slf4jBridge.init(NonEmptyChunk("app", "logger"))
 ```
 
 The matching HOCON nests the usual `filter` block one level deeper:

@@ -213,3 +213,15 @@ The `JUL-LOGGER` mapping drops the JUL `INFO` records, and the root level `INFO`
 {"name":"JUL-LOGGER","user_id":"85f762cc-e62c-4576-9f14-6a3ad0918d99","trace_id":"08e9e10a-d3c5-4f90-8627-2ae4ddee1522","timestamp":"2024-05-26T13:50:20.714288+02:00","level":"WARN","thread":"zio-fiber-1911711828","message":"Test WARNING!"}
 {"name":"JUL-LOGGER","user_id":"47850c02-bb60-4b6a-9c0f-0aa095066d10","trace_id":"08e9e10a-d3c5-4f90-8627-2ae4ddee1522","timestamp":"2024-05-26T13:50:20.714288+02:00","level":"WARN","thread":"zio-fiber-1801412106","message":"Test WARNING!"}
 ```
+
+## Feature Changes
+
+### Version 2.6.0
+
+Bridge configuration (`JULBridgeConfig`) was added alongside filter configuration:
+
+- `JULBridge.init(configPath)` and `JULBridge.make(configPath)` now take the **root** configuration path (defaulting to `zio.logging.loggerConfigPath`, i.e. `logger`), reading the log filter from `<configPath>.filter` and `JULBridgeConfig` from `<configPath>.bridge`. In previous versions, `configPath` was the filter path itself (defaulting to `logger.filter`).
+- `JULBridge.logFilterConfigPath` changed from a `val` to `def logFilterConfigPath(path: NonEmptyChunk[String] = zio.logging.loggerConfigPath): NonEmptyChunk[String]`.
+- `JULBridge.make(filter)` was replaced by `JULBridge.make(filter, config): ZIO[Scope, Nothing, Unit]`, and `JULBridge.make(configPath)` now requires `Scope` (`ZIO[Scope, Config.Error, Unit]`).
+- `ZioLoggerRuntime` now takes `JULBridgeConfig` as a third constructor parameter.
+- `JULBridge.initializeWithoutFiberRefPropagation` and `JULBridge.initWithoutFiberRefPropagation` are deprecated in favor of `JULBridge.init` with `JULBridgeConfig`.
