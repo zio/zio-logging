@@ -408,9 +408,7 @@ JUL has more levels than ZIO, so several of them share a ZIO level:
 | `ALL`       | `All`          |
 | `OFF`       | `None`         |
 
-:::caution
-Only these nine levels are mapped. A record with a custom `java.util.logging.Level` has no entry, and the bridge's `publish` throws `NoSuchElementException` back to the JUL caller.
-:::
+Custom `java.util.logging.Level` subclasses are mapped by `Level#intValue`: `OFF` (`Integer.MAX_VALUE`) maps to `None`, `>= SEVERE` (1000) to `Fatal`, `>= WARNING` (900) to `Warning`, `>= CONFIG` (700) to `Info`, `>= FINER` (400) to `Debug`, `> ALL` (`Integer.MIN_VALUE`) to `Trace`, and `ALL` to `All`.
 
 ### JUL Bridge: Kept and Dropped
 

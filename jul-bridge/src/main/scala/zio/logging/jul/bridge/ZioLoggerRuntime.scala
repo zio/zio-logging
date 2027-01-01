@@ -23,17 +23,16 @@ import java.util.logging.{ Handler, Level, LogRecord }
 final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], config: JULBridgeConfig) extends Handler {
 
   override def publish(record: LogRecord): Unit = {
-    if (!isEnabled(record.getLoggerName, record.getLevel)) {
+    val logLevel = ZioLoggerRuntime.toLogLevel(record.getLevel)
+    if (!isEnabled(record.getLoggerName, logLevel)) {
       return
     }
 
     Unsafe.unsafe { implicit u =>
       val msg       = record.getMessage
-      val level     = record.getLevel
       val name      = record.getLoggerName
       val throwable = record.getThrown
 
-      val logLevel     = ZioLoggerRuntime.logLevelMapping(level)
       val trace        = Trace.empty
       val fiberId      = FiberId.Gen.Live.make(trace)
       val currentFiber = Fiber._currentFiber.get()
@@ -75,9 +74,7 @@ final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], conf
 
   override def close(): Unit = ()
 
-  private def isEnabled(name: String, level: Level): Boolean = {
-    val logLevel = ZioLoggerRuntime.logLevelMapping(level)
-
+  private def isEnabled(name: String, logLevel: LogLevel): Boolean =
     filter(
       Trace(name, "", 0),
       FiberId.None,
@@ -88,20 +85,18 @@ final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], conf
       List.empty,
       Map(zio.logging.loggerNameAnnotationKey -> name)
     )
-  }
 }
 
 object ZioLoggerRuntime {
 
-  private val logLevelMapping: Map[Level, LogLevel] = Map(
-    Level.SEVERE  -> LogLevel.Fatal,
-    Level.WARNING -> LogLevel.Warning,
-    Level.INFO    -> LogLevel.Info,
-    Level.CONFIG  -> LogLevel.Info,
-    Level.FINE    -> LogLevel.Debug,
-    Level.FINER   -> LogLevel.Debug,
-    Level.FINEST  -> LogLevel.Trace,
-    Level.ALL     -> LogLevel.All,
-    Level.OFF     -> LogLevel.None
-  )
+  private def toLogLevel(level: Level): LogLevel = {
+    val value = level.intValue()
+    if (value == Level.OFF.intValue()) LogLevel.None
+    else if (value >= Level.SEVERE.intValue()) LogLevel.Fatal
+    else if (value >= Level.WARNING.intValue()) LogLevel.Warning
+    else if (value >= Level.CONFIG.intValue()) LogLevel.Info
+    else if (value >= Level.FINER.intValue()) LogLevel.Debug
+    else if (value > Level.ALL.intValue()) LogLevel.Trace
+    else LogLevel.All
+  }
 }
