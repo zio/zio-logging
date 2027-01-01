@@ -885,10 +885,8 @@ object LogFormat {
     /**
      * Parses a pattern string, such as `%timestamp{HH:mm:ss} %level %message`.
      *
-     * Returns `Left` when the string does not start with text or a known element, for example `%unknown` or an
-     * empty string. Parsing stops at the first point where no element or text matches, such as a lone `}` or an
-     * unknown element after some text, and the rest of the string is ignored: `%level}xyz` parses as `%level`,
-     * and `abc %unknown` as the text `abc `.
+     * Returns `Left` when the string is empty or contains an invalid element or unescaped `{` or `}`, for example
+     * `%unknown`, `%level}xyz`, or `%level %mesage`.
      *
      * {{{
      * import zio.logging.LogFormat.Pattern
@@ -899,7 +897,7 @@ object LogFormat {
      * }}}
      */
     def parse(pattern: String): Either[Parser.ParserError[String], Pattern] =
-      syntax.parseString(pattern).left.map(_.error)
+      (syntax <~ Syntax.end).parseString(pattern).left.map(_.error)
 
     /**
      * Reads a `Pattern` from a string. A string that `Pattern.parse` rejects fails with the message

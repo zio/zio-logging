@@ -95,6 +95,23 @@ object ConsoleLoggerConfigSpec extends ZIOSpecDefault {
         .map { e =>
           assert(e)(Assertion.failsWithA[Config.Error])
         }
+    },
+    test("fail on invalid trailing format config") {
+      val logFormat = "%level %mesage"
+
+      val configProvider: ConfigProvider = ConfigProvider.fromMap(
+        Map(
+          "logger/format" -> logFormat
+        ),
+        "/"
+      )
+
+      configProvider
+        .load(ConsoleLoggerConfig.config.nested("logger"))
+        .exit
+        .map { e =>
+          assert(e)(Assertion.failsWithA[Config.Error])
+        }
     }
   )
 }
