@@ -1,8 +1,8 @@
 package zio.logging.internal
 
 import zio.logging.{ FileLoggerConfig, LogFilter, LogFormat, fileLogger }
-import zio.{ Runtime, ZIO }
 import zio.test._
+import zio.{ Runtime, ZIO }
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.{ FileSystems, Files, Paths }
