@@ -17,7 +17,7 @@ package zio.logging.internal
 
 import java.io.{ BufferedWriter, FileOutputStream, OutputStreamWriter, Writer }
 import java.nio.charset.Charset
-import java.nio.file.{ FileSystems, Path }
+import java.nio.file.Path
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -78,15 +78,14 @@ private[logging] object WriterProvider {
     private def makeNewTime()                        = LocalDateTime.now().truncatedTo(ChronoUnit.DAYS)
 
     def makePath(destination: Path, time: LocalDateTime): Path = {
-      val formattedTime   = dateTimeFormatter.format(time)
-      val fileNameArray   = destination.getFileName.toString.split("\\.")
-      val timeFileName    = if (fileNameArray.length >= 2) {
+      val formattedTime = dateTimeFormatter.format(time)
+      val fileNameArray = destination.getFileName.toString.split("\\.")
+      val timeFileName  = if (fileNameArray.length >= 2) {
         fileNameArray.dropRight(1).mkString(".") + "-" + formattedTime + "." + fileNameArray.last
       } else {
         fileNameArray.head + "-" + formattedTime
       }
-      val timeDestination = FileSystems.getDefault.getPath(destination.getParent.toString, timeFileName)
-      timeDestination
+      destination.resolveSibling(timeFileName)
     }
 
     private def makeWriter(path: Path, charset: Charset, bufferedIOSize: Option[Int]): Writer = {
