@@ -75,8 +75,9 @@ object ReconfigurableLogger {
    * forks a fiber into the `Scope` that runs `loadConfig` again on the `updateLogger` schedule (every 10
    * seconds by default; with `Schedule.fixed`, the first reload comes one interval after the start). When a
    * newly loaded config is not equal to the current one, according to the `Equal` instance, it calls
-   * `makeLogger(newConfig, Some(currentLogger))` and switches to the new logger. A failure of `loadConfig` or
-   * `makeLogger` in a reload ends the reloads; the current logger stays in use. A `ConsoleLoggerConfig` or
+   * `makeLogger(newConfig, Some(currentLogger))` and switches to the new logger. If `loadConfig` or
+   * `makeLogger` fails during a reload, the error is logged, the current logger stays in use, and reloading
+   * continues on schedule. A `ConsoleLoggerConfig` or
    * `FileLoggerConfig` read from a config provider, whose format has a `%timestamp{pattern}`, is never
    * equal to the previous one, so the logger is rebuilt on every reload.
    *
@@ -112,7 +113,10 @@ object ReconfigurableLogger {
                                    reconfigurableLogger.set(newConfig, newLogger)
                                  }.unit
                                } else ZIO.unit
-                             }.schedule(updateLogger).forkScoped
+                             }
+                               .catchAllCause(cause => ZIO.logErrorCause("Failed to reload logger configuration", cause))
+                               .schedule(updateLogger)
+                               .forkScoped
     } yield reconfigurableLogger
 
 }

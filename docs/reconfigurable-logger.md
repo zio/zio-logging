@@ -56,9 +56,9 @@ The second argument of `makeLogger` is the logger that is about to be replaced: 
 When the schedule ends, for example with `Schedule.recurs(3)`, the reloading stops and the last logger stays in place.
 
 :::caution
-Reloading stops at the first failure. If `loadConfig` or `makeLogger` fails during a reload, for example because the configuration source holds an invalid value for a moment, the reload fiber ends, the current logger stays in place, and later configuration changes are not picked up until the application restarts. Handle errors inside `loadConfig` and `makeLogger` if the reloading must survive them.
+If `loadConfig` or `makeLogger` fails during a reload, for example because the configuration source holds an invalid value for a moment, the failure is logged, the current logger stays in place, and reloading continues on schedule.
 
-The replaced logger is not closed either. A logger that holds a resource, such as a file logger with its open file, keeps that resource after it has been replaced.
+The replaced logger is not closed. A logger that holds a resource, such as a file logger with its open file, keeps that resource after it has been replaced.
 :::
 
 ## Pushing a New Configuration
