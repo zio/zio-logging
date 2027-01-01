@@ -119,14 +119,14 @@ jobs:
         - 2.13.18
         - 3.9.0
     steps:
-    - name: Install libuv
-      run: sudo apt-get update && sudo apt-get install -y libuv1-dev
     - name: Setup Scala
       uses: actions/setup-java@v6.3.0
       with:
         distribution: corretto
         java-version: '17'
         check-latest: true
+    - name: Setup SBT
+      uses: sbt/setup-sbt@v1.5.7
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
     - name: Git Checkout

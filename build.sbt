@@ -2,7 +2,7 @@ import BuildHelper.*
 import Versions.*
 import MimaSettings.mimaSettings
 import sbtcrossproject.CrossPlugin.autoImport.{ CrossType, crossProject }
-import zio.sbt.ZioSbtCiPlugin.{ CacheDependencies, Checkout, SetupJava, SetupLibuv }
+import zio.sbt.ZioSbtCiPlugin.{ CacheDependencies, Checkout, SetupJava, SetupSBT }
 import zio.sbt.githubactions.{ DependencyBot, Job, Strategy }
 import zio.sbt.githubactions.Step.SingleStep
 
@@ -318,8 +318,8 @@ lazy val compileExamplesJob = Def.setting {
     id = "compile-examples",
     name = "Compile examples",
     steps = Seq(
-      SetupLibuv,
       SetupJava(),
+      SetupSBT,
       CacheDependencies,
       Checkout.value,
       SingleStep(
