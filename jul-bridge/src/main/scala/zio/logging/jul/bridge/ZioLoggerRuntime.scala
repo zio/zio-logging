@@ -22,6 +22,8 @@ import java.util.logging.{ Handler, Level, LogRecord }
 
 final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], config: JULBridgeConfig) extends Handler {
 
+  def this(runtime: Runtime[Any], filter: LogFilter[Any]) = this(runtime, filter, JULBridgeConfig.default)
+
   override def publish(record: LogRecord): Unit = {
     if (!isEnabled(record.getLoggerName, record.getLevel)) {
       return

@@ -240,12 +240,13 @@ object Slf4jBridgeConfig {
 object Slf4jBridge {
   val bridgeConfigPath: NonEmptyChunk[String] // "logger", "bridge"
   def bridgeConfigPath(path: NonEmptyChunk[String]): NonEmptyChunk[String]
-  def logFilterConfigPath(path: NonEmptyChunk[String] = zio.logging.loggerConfigPath): NonEmptyChunk[String] // "logger", "filter"
+  val logFilterConfigPath: NonEmptyChunk[String] // "logger", "filter"
 
   def initialize: ZLayer[Any, Nothing, Unit]
   def init(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit]
   def init(filter: LogFilter[Any], config: Slf4jBridgeConfig): ZLayer[Any, Nothing, Unit]
-  def init(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZLayer[Any, Config.Error, Unit]
+  def init(configPath: NonEmptyChunk[String] = Slf4jBridge.logFilterConfigPath): ZLayer[Any, Config.Error, Unit]
+  def init(filterConfigPath: NonEmptyChunk[String], bridgeConfigPath: NonEmptyChunk[String]): ZLayer[Any, Config.Error, Unit]
 
   @deprecated("use Slf4jBridge.init with Slf4jBridgeConfig", "2.5.5")
   def initializeWithoutFiberRefPropagation: ZLayer[Any, Nothing, Unit]
@@ -253,7 +254,9 @@ object Slf4jBridge {
   def initWithoutFiberRefPropagation(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit]
 
   def make(filter: LogFilter[Any], config: Slf4jBridgeConfig): ZIO[Scope, Nothing, Unit]
-  def make(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZIO[Scope, Config.Error, Unit]
+  def make(filter: LogFilter[Any]): ZIO[Any, Nothing, Unit]
+  def make(configPath: NonEmptyChunk[String] = Slf4jBridge.logFilterConfigPath): ZIO[Any, Config.Error, Unit]
+  def make(filterConfigPath: NonEmptyChunk[String], bridgeConfigPath: NonEmptyChunk[String]): ZIO[Scope, Config.Error, Unit]
 }
 ```
 
@@ -264,15 +267,18 @@ The table describes each member:
 | `Slf4jBridge.initialize`                             | `ZLayer[Any, Nothing, Unit]`      | `Slf4jBridgeConfig.default` (`fiberRefPropagation = true`)            | `LogFilter.acceptAll`                               |
 | `Slf4jBridge.init(filter)`                           | `ZLayer[Any, Nothing, Unit]`      | `Slf4jBridgeConfig.default` (`fiberRefPropagation = true`)            | the given filter                                    |
 | `Slf4jBridge.init(filter, config)`                   | `ZLayer[Any, Nothing, Unit]`      | the given `Slf4jBridgeConfig`                                         | the given filter                                    |
-| `Slf4jBridge.init(configPath)`, `Slf4jBridge.init()` | `ZLayer[Any, Config.Error, Unit]` | loaded from `<configPath>.bridge`, by default `logger.bridge`         | loaded from `<configPath>.filter`, by default `logger.filter` |
+| `Slf4jBridge.init(configPath)`, `Slf4jBridge.init()` | `ZLayer[Any, Config.Error, Unit]` | loaded from `logger.bridge` | loaded from `configPath`, by default `logger.filter` |
+| `Slf4jBridge.init(filterConfigPath, bridgeConfigPath)` | `ZLayer[Any, Config.Error, Unit]` | loaded from `bridgeConfigPath` | loaded from `filterConfigPath` |
 | `Slf4jBridge.initializeWithoutFiberRefPropagation`   | `ZLayer[Any, Nothing, Unit]`      | deprecated (2.5.5); `fiberRefPropagation = false`, `loggerNameLogSpan = true` | `LogFilter.acceptAll`                               |
 | `Slf4jBridge.initWithoutFiberRefPropagation(filter)` | `ZLayer[Any, Nothing, Unit]`      | deprecated (2.5.5); `fiberRefPropagation = false`, `loggerNameLogSpan = true` | the given filter                                    |
 | `Slf4jBridge.make(filter, config)`                   | `ZIO[Scope, Nothing, Unit]`       | the given `Slf4jBridgeConfig`                                         | the given filter                                    |
-| `Slf4jBridge.make(configPath)`, `Slf4jBridge.make()` | `ZIO[Scope, Config.Error, Unit]`  | loaded from `<configPath>.bridge`, by default `logger.bridge`         | loaded from `<configPath>.filter`, by default `logger.filter` |
-| `Slf4jBridge.logFilterConfigPath(path)`              | `NonEmptyChunk[String]`           | —                                                                     | `<path>.filter`, by default `logger.filter`         |
+| `Slf4jBridge.make(filter)` | `ZIO[Any, Nothing, Unit]` | `fiberRefPropagation = false`, `loggerNameLogSpan = true` | the given filter |
+| `Slf4jBridge.make(configPath)`, `Slf4jBridge.make()` | `ZIO[Any, Config.Error, Unit]` | `fiberRefPropagation = false`, `loggerNameLogSpan = true` | loaded from `configPath`, by default `logger.filter` |
+| `Slf4jBridge.make(filterConfigPath, bridgeConfigPath)` | `ZIO[Scope, Config.Error, Unit]` | loaded from `bridgeConfigPath` | loaded from `filterConfigPath` |
+| `Slf4jBridge.logFilterConfigPath` | `NonEmptyChunk[String]` | — | the default filter config path, `logger.filter` |
 | `Slf4jBridge.bridgeConfigPath`                       | `NonEmptyChunk[String]`           | the default bridge config path, `logger.bridge`                       | —                                                   |
 
-The config-based variants read a `LogFilter.LogLevelByNameConfig` (`rootLevel` and `mappings` keys) from `<configPath>.filter` and a `Slf4jBridgeConfig` (`fiberRefPropagation` and `loggerNameLogSpan` boolean keys, both `true` by default) from `<configPath>.bridge`; see [Configuration Keys Reference](reference-configuration.md#log-level-filter-keys).
+The config-based variants read a `LogFilter.LogLevelByNameConfig` (`rootLevel` and `mappings` keys) from the filter path. Those that also load the bridge config read a `Slf4jBridgeConfig` (`fiberRefPropagation` and `loggerNameLogSpan` boolean keys, both `true` by default) from the bridge path; see [Configuration Keys Reference](reference-configuration.md#log-level-filter-keys).
 
 Every variant captures the runtime of the fiber that builds the layer or runs `Slf4jBridge.make`, including the loggers installed at that moment, and attaches it to the SLF4J logger factory under a lock. Building the layer again replaces the runtime. Until the bridge is initialised, the factory reports every level as disabled, so SLF4J calls made before that point are dropped.
 
@@ -289,7 +295,7 @@ val bootstrap: ZLayer[ZIOAppArgs, Any, Any] =
 
 ### Fiber Ref Propagation
 
-When `config.fiberRefPropagation` is `true` (the default in `Slf4jBridgeConfig.default`), `Slf4jBridge.initialize`, `Slf4jBridge.init`, and `Slf4jBridge.make` enable `RuntimeFlag.CurrentFiber` in their scope (`ZIO.withRuntimeFlagsScoped(RuntimeFlags.enable(RuntimeFlag.CurrentFiber))`). With the current-fiber runtime flag on, the bridge can see which ZIO fiber makes the SLF4J call, and copies that fiber's annotations, log spans and `LogAnnotation` context into the record. When a Java library runs inside `ZIO.logAnnotate("request_id", "r-1")(...)`, its records therefore carry `request_id = r-1`.
+When `config.fiberRefPropagation` is `true` (the default in `Slf4jBridgeConfig.default`), `Slf4jBridge.initialize`, `Slf4jBridge.init`, and the `Slf4jBridge.make` variants that return a `ZIO[Scope, ...]` enable `RuntimeFlag.CurrentFiber` in their scope (`ZIO.withRuntimeFlagsScoped(RuntimeFlags.enable(RuntimeFlag.CurrentFiber))`). With the current-fiber runtime flag on, the bridge can see which ZIO fiber makes the SLF4J call, and copies that fiber's annotations, log spans and `LogAnnotation` context into the record. When a Java library runs inside `ZIO.logAnnotate("request_id", "r-1")(...)`, its records therefore carry `request_id = r-1`.
 
 When `config.fiberRefPropagation` is `false` (or when using the deprecated `WithoutFiberRefPropagation` variants), the flag is not enabled. Records then carry only the fiber refs of the runtime captured at initialisation, plus what the bridge adds itself. Use `fiberRefPropagation = false` when you do not need the caller's annotations.
 
@@ -351,12 +357,13 @@ object JULBridgeConfig {
 object JULBridge {
   val bridgeConfigPath: NonEmptyChunk[String] // "logger", "bridge"
   def bridgeConfigPath(path: NonEmptyChunk[String]): NonEmptyChunk[String]
-  def logFilterConfigPath(path: NonEmptyChunk[String] = zio.logging.loggerConfigPath): NonEmptyChunk[String] // "logger", "filter"
+  val logFilterConfigPath: NonEmptyChunk[String] // "logger", "filter"
 
   def initialize: ZLayer[Any, Nothing, Unit]
   def init(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit]
   def init(filter: LogFilter[Any], config: JULBridgeConfig): ZLayer[Any, Nothing, Unit]
-  def init(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZLayer[Any, Config.Error, Unit]
+  def init(configPath: NonEmptyChunk[String] = JULBridge.logFilterConfigPath): ZLayer[Any, Config.Error, Unit]
+  def init(filterConfigPath: NonEmptyChunk[String], bridgeConfigPath: NonEmptyChunk[String]): ZLayer[Any, Config.Error, Unit]
 
   @deprecated("use JULBridge.init with JULBridgeConfig", "2.5.5")
   def initializeWithoutFiberRefPropagation: ZLayer[Any, Nothing, Unit]
@@ -364,7 +371,9 @@ object JULBridge {
   def initWithoutFiberRefPropagation(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit]
 
   def make(filter: LogFilter[Any], config: JULBridgeConfig): ZIO[Scope, Nothing, Unit]
-  def make(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZIO[Scope, Config.Error, Unit]
+  def make(filter: LogFilter[Any]): ZIO[Any, Nothing, Unit]
+  def make(configPath: NonEmptyChunk[String] = JULBridge.logFilterConfigPath): ZIO[Any, Config.Error, Unit]
+  def make(filterConfigPath: NonEmptyChunk[String], bridgeConfigPath: NonEmptyChunk[String]): ZIO[Scope, Config.Error, Unit]
 }
 ```
 

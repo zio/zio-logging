@@ -25,6 +25,8 @@ import zio.{ Cause, Fiber, FiberId, FiberRef, FiberRefs, LogLevel, Runtime, Trac
 final class ZioLoggerRuntime(runtime: Runtime[Any], filter: LogFilter[Any], config: Slf4jBridgeConfig)
     extends LoggerRuntime {
 
+  def this(runtime: Runtime[Any], filter: LogFilter[Any]) = this(runtime, filter, Slf4jBridgeConfig.default)
+
   override def log(
     logger: LoggerData,
     level: Level,

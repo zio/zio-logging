@@ -43,10 +43,9 @@ object JULBridge {
   def bridgeConfigPath(path: NonEmptyChunk[String]): NonEmptyChunk[String] = path :+ "bridge"
 
   /**
-   * Returns the config path of the bridge's filter, `logger.filter` by default.
+   * The default config path of the bridge's filter, `logger.filter`.
    */
-  def logFilterConfigPath(path: NonEmptyChunk[String] = zio.logging.loggerConfigPath): NonEmptyChunk[String] =
-    path :+ "filter"
+  val logFilterConfigPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath :+ "filter"
 
   /**
    * A layer that installs the bridge with no filter, so that JUL records at every standard JUL level are forwarded,
@@ -85,7 +84,7 @@ object JULBridge {
 
   /**
    * A layer that installs the bridge with a filter and bridge configuration read from config. It reads a
-   * `LogFilter.LogLevelByNameConfig` at `<configPath>.filter` and a `JULBridgeConfig` at `<configPath>.bridge` from
+   * `LogFilter.LogLevelByNameConfig` at `configPath` and a `JULBridgeConfig` at `logger.bridge` from
    * the `ConfigProvider` of the runtime. It fails with a `Config.Error` when the config cannot be read.
    *
    * {{{
@@ -122,11 +121,23 @@ object JULBridge {
    * }
    * }}}
    *
-   * @param configPath the root config path, `zio.logging.loggerConfigPath` by default
+   * @param configPath the path of the filter configuration, `logger.filter` by default
    * @see [[https://zio.dev/zio-logging/jul-bridge/ java.util.logging bridge]]
    */
-  def init(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZLayer[Any, Config.Error, Unit] =
-    layer(configPath)
+  def init(configPath: NonEmptyChunk[String] = logFilterConfigPath): ZLayer[Any, Config.Error, Unit] =
+    layer(configPath, bridgeConfigPath)
+
+  /**
+   * A layer that installs the bridge with a filter and a bridge configuration, each read from its own config path.
+   *
+   * @param filterConfigPath the path of the `LogFilter.LogLevelByNameConfig`
+   * @param bridgeConfigPath the path of the `JULBridgeConfig`
+   */
+  def init(
+    filterConfigPath: NonEmptyChunk[String],
+    bridgeConfigPath: NonEmptyChunk[String]
+  ): ZLayer[Any, Config.Error, Unit] =
+    layer(filterConfigPath, bridgeConfigPath)
 
   /**
    * A layer that installs the bridge with no filter, so that JUL records at every standard JUL level are forwarded,
@@ -145,18 +156,22 @@ object JULBridge {
    * @param filter the filter that decides which JUL records are forwarded
    */
   @deprecated("use JULBridge.init with JULBridgeConfig", "2.5.5")
-  def initWithoutFiberRefPropagation(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit] = layer(
-    filter,
-    JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true)
-  )
+  def initWithoutFiberRefPropagation(filter: LogFilter[Any]): ZLayer[Any, Nothing, Unit] =
+    layer(filter, configWithoutFiberRefPropagation)
 
   private val initLock = Semaphore.unsafe.make(1)(Unsafe.unsafe)
 
   private def layer(filter: LogFilter[Any], config: JULBridgeConfig): ZLayer[Any, Nothing, Unit] =
     ZLayer.scoped[Any](make(filter, config))
 
-  private def layer(configPath: NonEmptyChunk[String]): ZLayer[Any, Config.Error, Unit] =
-    ZLayer.scoped[Any](make(configPath))
+  private def layer(
+    filterConfigPath: NonEmptyChunk[String],
+    bridgeConfigPath: NonEmptyChunk[String]
+  ): ZLayer[Any, Config.Error, Unit] =
+    ZLayer.scoped[Any](make(filterConfigPath, bridgeConfigPath))
+
+  private val configWithoutFiberRefPropagation: JULBridgeConfig =
+    JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true)
 
   /**
    * Installs the bridge with `filter` and `config`, using the runtime of the fiber that runs this effect. Each run
@@ -166,10 +181,13 @@ object JULBridge {
    * @param config the JUL bridge configuration
    */
   def make(filter: LogFilter[Any], config: JULBridgeConfig): ZIO[Scope, Nothing, Unit] =
+    ZIO
+      .when(config.fiberRefPropagation) {
+        ZIO.withRuntimeFlagsScoped(RuntimeFlags.enable(RuntimeFlag.CurrentFiber))
+      } *> install(filter, config)
+
+  private def install(filter: LogFilter[Any], config: JULBridgeConfig): ZIO[Any, Nothing, Unit] =
     for {
-      _       <- ZIO.when(config.fiberRefPropagation) {
-                   ZIO.withRuntimeFlagsScoped(RuntimeFlags.enable(RuntimeFlag.CurrentFiber))
-                 }
       runtime <- ZIO.runtime[Any]
       _       <- initLock.withPermit {
                    ZIO.succeed {
@@ -184,16 +202,38 @@ object JULBridge {
     } yield ()
 
   /**
-   * Installs the bridge with a `LogFilter.LogLevelByNameConfig` filter and a `JULBridgeConfig` read from config at
-   * `configPath`, using the runtime of the fiber that runs this effect. It fails with a `Config.Error` when the config
-   * cannot be read.
+   * Installs the bridge with `filter`, using the runtime of the fiber that runs this effect. It does not turn on
+   * fiber-ref propagation.
    *
-   * @param configPath the root config path, `zio.logging.loggerConfigPath` by default
+   * @param filter the filter that decides which records are forwarded
    */
-  def make(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZIO[Scope, Config.Error, Unit] =
+  def make(filter: LogFilter[Any]): ZIO[Any, Nothing, Unit] =
+    install(filter, configWithoutFiberRefPropagation)
+
+  /**
+   * Installs the bridge with a `LogFilter.LogLevelByNameConfig` filter read from config at `configPath`, using the
+   * runtime of the fiber that runs this effect. It does not turn on fiber-ref propagation and does not read the bridge
+   * configuration. It fails with a `Config.Error` when the config cannot be read.
+   *
+   * @param configPath the path of the filter configuration, `logger.filter` by default
+   */
+  def make(configPath: NonEmptyChunk[String] = logFilterConfigPath): ZIO[Any, Config.Error, Unit] =
+    LogFilter.LogLevelByNameConfig.load(configPath).flatMap(c => make(c.toFilter))
+
+  /**
+   * Installs the bridge with a filter and a bridge configuration read from config, using the runtime of the fiber that
+   * runs this effect. Fiber-ref propagation, when the bridge configuration turns it on, lasts until the scope closes.
+   *
+   * @param filterConfigPath the path of the `LogFilter.LogLevelByNameConfig`
+   * @param bridgeConfigPath the path of the `JULBridgeConfig`
+   */
+  def make(
+    filterConfigPath: NonEmptyChunk[String],
+    bridgeConfigPath: NonEmptyChunk[String]
+  ): ZIO[Scope, Config.Error, Unit] =
     for {
-      filterConfig <- LogFilter.LogLevelByNameConfig.load(logFilterConfigPath(configPath))
-      bridgeConfig <- JULBridgeConfig.load(bridgeConfigPath(configPath))
+      filterConfig <- LogFilter.LogLevelByNameConfig.load(filterConfigPath)
+      bridgeConfig <- JULBridgeConfig.load(bridgeConfigPath)
       _            <- make(filterConfig.toFilter, bridgeConfig)
     } yield ()
 
