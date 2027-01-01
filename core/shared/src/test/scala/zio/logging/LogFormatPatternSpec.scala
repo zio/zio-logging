@@ -114,6 +114,15 @@ object LogFormatPatternSpec extends ZIOSpecDefault {
           )
         )
       )
+    },
+    test("fail on invalid trailing pattern") {
+      assertTrue(
+        Pattern.parse("%level}xyz").isLeft,
+        Pattern.parse("%level %mesage").isLeft,
+        Pattern.parse("abc %unknown").isLeft,
+        Pattern.parse("%timestamp %highlight{%level %mesage}").isLeft,
+        Pattern.parse("").isLeft
+      )
     }
   )
 }
