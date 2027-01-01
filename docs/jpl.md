@@ -94,9 +94,7 @@ This backend applies no ZIO `LogFilter` of its own. For each line, it calls `Sys
 | `Warning`      | `WARNING`             |
 | `Error`        | `ERROR`               |
 | `Fatal`        | `ERROR`               |
-| `None`         | `OFF`                 |
-
-Unlike the SLF4J backends, `None` is not dropped here: it is passed on as `OFF`, and whether such a line is written depends on the `System.Logger` implementation.
+| `None`         | not logged            |
 
 ## Examples
 
