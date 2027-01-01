@@ -48,8 +48,10 @@ object Slf4jBridge {
     layer(filter, config)
 
   /**
-   * initialize SLF4J bridge with `LogFilter` from configuration
-   * @param configPath configuration path
+   * Initialize SLF4J bridge with `LogFilter.LogLevelByNameConfig` at `<configPath>.filter` and `Slf4jBridgeConfig` at
+   * `<configPath>.bridge` from configuration.
+   *
+   * @param configPath the root configuration path, `zio.logging.loggerConfigPath` by default
    */
   def init(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZLayer[Any, Config.Error, Unit] =
     layer(configPath)
@@ -79,6 +81,12 @@ object Slf4jBridge {
   private def layer(configPath: NonEmptyChunk[String]): ZLayer[Any, Config.Error, Unit] =
     ZLayer.scoped[Any](make(configPath))
 
+  /**
+   * Installs the bridge with `LogFilter.LogLevelByNameConfig` at `<configPath>.filter` and `Slf4jBridgeConfig` at
+   * `<configPath>.bridge` from configuration, using the runtime of the fiber that runs this effect.
+   *
+   * @param configPath the root configuration path, `zio.logging.loggerConfigPath` by default
+   */
   def make(configPath: NonEmptyChunk[String] = zio.logging.loggerConfigPath): ZIO[Scope, Config.Error, Unit] =
     for {
       filterConfig <- LogFilter.LogLevelByNameConfig.load(logFilterConfigPath(configPath))

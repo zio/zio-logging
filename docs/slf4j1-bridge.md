@@ -265,3 +265,13 @@ val logFilter: LogFilter[String] = LogFilter.logLevelByGroup(
 
 The deprecated log annotation with key `slf4j_logger_name` was removed.
 The common log annotation with key `logger_name` (`zio.logging.loggerNameAnnotationKey`) is now the only supported annotation for the logger name.
+
+### Version 2.6.0
+
+Bridge configuration (`Slf4jBridgeConfig`) was added alongside filter configuration:
+
+- `Slf4jBridge.init(configPath)` and `Slf4jBridge.make(configPath)` now take the **root** configuration path (defaulting to `zio.logging.loggerConfigPath`, i.e. `logger`), reading the log filter from `<configPath>.filter` and `Slf4jBridgeConfig` from `<configPath>.bridge`. In previous versions, `configPath` was the filter path itself (defaulting to `logger.filter`).
+- `Slf4jBridge.logFilterConfigPath` changed from a `val` to `def logFilterConfigPath(path: NonEmptyChunk[String] = zio.logging.loggerConfigPath): NonEmptyChunk[String]`.
+- `Slf4jBridge.make(filter)` was replaced by `Slf4jBridge.make(filter, config): ZIO[Scope, Nothing, Unit]`, and `Slf4jBridge.make(configPath)` now requires `Scope` (`ZIO[Scope, Config.Error, Unit]`).
+- `ZioLoggerRuntime` now takes `Slf4jBridgeConfig` as a third constructor parameter.
+- `Slf4jBridge.initializeWithoutFiberRefPropagation` and `Slf4jBridge.initWithoutFiberRefPropagation` are deprecated in favor of `Slf4jBridge.init` with `Slf4jBridgeConfig`.
