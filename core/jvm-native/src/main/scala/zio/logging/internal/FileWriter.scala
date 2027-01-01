@@ -21,6 +21,7 @@ import zio.logging.FileLoggerConfig.FileRollingPolicy
 import java.io.Writer
 import java.nio.charset.Charset
 import java.nio.file.Path
+import java.util.concurrent.locks.ReentrantLock
 
 private[logging] class FileWriter(
   destination: Path,
@@ -38,24 +39,40 @@ private[logging] class FileWriter(
     case None         => WriterProvider.SimpleWriterProvider(destination, charset, bufferedIOSize)
   }
 
-  private var entriesWritten: Long = 0
+  private val writeLock: ReentrantLock = new ReentrantLock()
+  private var entriesWritten: Long     = 0
 
-  final def write(buffer: Array[Char], offset: Int, length: Int): Unit =
-    writerProvider.writer.write(buffer, offset, length)
-
-  final def writeln(line: String): Unit = {
-    val writer = writerProvider.writer
-    writer.write(line)
-    writer.write(System.lineSeparator)
-
-    entriesWritten += 1
-
-    if (entriesWritten % autoFlushBatchSize == 0)
-      writer.flush()
+  private def withWriteLock[A](f: => A): A = {
+    writeLock.lock()
+    try f
+    finally writeLock.unlock()
   }
 
-  final def flush(): Unit = writerProvider.writer.flush()
+  final def write(buffer: Array[Char], offset: Int, length: Int): Unit =
+    withWriteLock {
+      writerProvider.writer.write(buffer, offset, length)
+    }
 
-  final def close(): Unit = writerProvider.writer.close()
+  final def writeln(line: String): Unit =
+    withWriteLock {
+      val writer = writerProvider.writer
+      writer.write(line)
+      writer.write(System.lineSeparator)
+
+      entriesWritten += 1
+
+      if (entriesWritten % autoFlushBatchSize == 0)
+        writer.flush()
+    }
+
+  final def flush(): Unit =
+    withWriteLock {
+      writerProvider.writer.flush()
+    }
+
+  final def close(): Unit =
+    withWriteLock {
+      writerProvider.writer.close()
+    }
 
 }
