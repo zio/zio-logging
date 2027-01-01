@@ -2,13 +2,13 @@ import BuildHelper.*
 import Versions.*
 import MimaSettings.mimaSettings
 import sbtcrossproject.CrossPlugin.autoImport.{ CrossType, crossProject }
-import zio.sbt.ZioSbtCiPlugin.{ CacheDependencies, Checkout, SetupJava, SetupLibuv }
+import zio.sbt.ZioSbtCiPlugin.{ CacheDependencies, Checkout, SetupJava, SetupSBT }
 import zio.sbt.githubactions.{ DependencyBot, Job, Strategy }
 import zio.sbt.githubactions.Step.SingleStep
 
 enablePlugins(ZioSbtEcosystemPlugin, ZioSbtCiPlugin)
 
-lazy val ciRunsOn = "ubuntu-22.04"
+lazy val ciRunsOn = "ubuntu-26.04"
 
 def ciJobWithSetup(job: Job) = job.copy(runsOn = ciRunsOn)
 
@@ -37,7 +37,7 @@ inThisBuild(
       ),
       Developer("justcoon", "Peter Kotula", "peto.kotula@yahoo.com", url("https://github.com/justcoon"))
     ),
-    zioVersion             := "2.1.28",
+    zioVersion             := "2.2.0",
     scala213               := "2.13.18"
   )
 )
@@ -318,8 +318,8 @@ lazy val compileExamplesJob = Def.setting {
     id = "compile-examples",
     name = "Compile examples",
     steps = Seq(
-      SetupLibuv,
       SetupJava(),
+      SetupSBT,
       CacheDependencies,
       Checkout.value,
       SingleStep(
