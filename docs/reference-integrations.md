@@ -477,11 +477,7 @@ The backend checks `System.Logger#isLoggable` with the mapped level before forma
 | `Warning`      | `WARNING`             |
 | `Error`        | `ERROR`               |
 | `Fatal`        | `ERROR`               |
-| `None`         | `OFF`                 |
-
-:::note
-`LogLevel.None` maps to `OFF` rather than being dropped. Whether a record at `OFF` is written depends on the `System.Logger` implementation; the default implementation, which is backed by `java.util.logging`, can still write it.
-:::
+| `None`         | not logged            |
 
 ## SPI Classes
 

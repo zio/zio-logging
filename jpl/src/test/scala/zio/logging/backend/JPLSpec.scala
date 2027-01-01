@@ -192,6 +192,7 @@ object JPLSpec extends ZIOSpecDefault {
         _ <- ZIO.logWarning("warn")
         _ <- ZIO.logError("error")
         _ <- ZIO.logFatal("fatal")
+        _ <- ZIO.logLevel(LogLevel.None)(ZIO.log("none"))
       } yield {
         val loggerOutput = TestAppender.logOutput
         assert(loggerOutput.map(_.message))(

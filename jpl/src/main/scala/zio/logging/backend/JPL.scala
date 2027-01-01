@@ -28,7 +28,7 @@ import zio.{ Cause, FiberFailure, FiberId, FiberRefs, LogLevel, LogSpan, Runtime
  *
  * The backend applies no ZIO `LogFilter` of its own: it calls `System.Logger#isLoggable` with the mapped level, so the
  * `System.Logger` implementation decides which lines are written. `Fatal` is passed as `ERROR`, `All` as `ALL`, and
- * `LogLevel.None` as `OFF`; the JDK's default `java.util.logging` setup writes `OFF` lines.
+ * lines at `LogLevel.None` are not written.
  *
  * @see [[https://zio.dev/zio-logging/jpl/ Java Platform/System Logger]]
  */
@@ -41,8 +41,7 @@ object JPL {
     LogLevel.Info    -> System.Logger.Level.INFO,
     LogLevel.Warning -> System.Logger.Level.WARNING,
     LogLevel.Error   -> System.Logger.Level.ERROR,
-    LogLevel.Fatal   -> System.Logger.Level.ERROR,
-    LogLevel.None    -> System.Logger.Level.OFF
+    LogLevel.Fatal   -> System.Logger.Level.ERROR
   )
 
   /**
