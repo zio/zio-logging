@@ -2,7 +2,7 @@ package zio.logging.slf4j.bridge
 
 import zio.logging.LogFilter
 import zio.test.{ Spec, _ }
-import zio.{ Cause, Chunk, ConfigProvider, FiberRef, LogLevel, Runtime, ZIO, ZIOAspect }
+import zio.{ Cause, Chunk, Config, ConfigProvider, FiberRef, LogLevel, NonEmptyChunk, Runtime, ZIO, ZIOAspect }
 
 object Slf4jBridgeSpec extends ZIOSpecDefault {
 
@@ -223,8 +223,57 @@ object Slf4jBridgeSpec extends ZIOSpecDefault {
           "/"
         )
         Runtime.setConfigProvider(configProvider) >>> Slf4jBridge.init()
+      },
+      test("init reads the filter from the given path") {
+        filterTest()
+      }.provide(
+        Runtime.setConfigProvider(filterConfigProvider("app/log-levels")) >>>
+          Slf4jBridge.init(NonEmptyChunk("app", "log-levels"))
+      ),
+      test("init reads the filter and the bridge config from separate paths") {
+        filterTest(Slf4jBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = false))
+      }.provide(
+        Runtime.setConfigProvider(
+          filterConfigProvider(
+            "app/log-levels",
+            "app/bridge/loggerNameLogSpan"   -> "false",
+            "app/bridge/fiberRefPropagation" -> "false"
+          )
+        ) >>> Slf4jBridge.init(NonEmptyChunk("app", "log-levels"), NonEmptyChunk("app", "bridge"))
+      ),
+      test("make with a filter needs no scope and does not propagate fiber refs") {
+        val install: ZIO[Any, Nothing, Unit] = Slf4jBridge.make(
+          LogFilter.logLevelByName(
+            LogLevel.Debug,
+            "test.logger"      -> LogLevel.Info,
+            "test.test.logger" -> LogLevel.Warning
+          )
+        )
+        install *> filterTest(Slf4jBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))
+      },
+      test("make with a config path needs no scope and reads the filter from the given path") {
+        val install: ZIO[Any, Config.Error, Unit] = Slf4jBridge.make(NonEmptyChunk("app", "log-levels"))
+        install *> filterTest(Slf4jBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))
+      }.provide(Runtime.setConfigProvider(filterConfigProvider("app/log-levels"))),
+      test("the default paths are logger.filter and logger.bridge") {
+        val filterPath: NonEmptyChunk[String] = Slf4jBridge.logFilterConfigPath
+        val bridgePath: NonEmptyChunk[String] = Slf4jBridge.bridgeConfigPath
+        assertTrue(
+          filterPath == NonEmptyChunk("logger", "filter"),
+          bridgePath == NonEmptyChunk("logger", "bridge")
+        )
       }
     ) @@ TestAspect.sequential
+
+  private def filterConfigProvider(path: String, other: (String, String)*): ConfigProvider =
+    ConfigProvider.fromMap(
+      Map(
+        s"$path/rootLevel"                 -> "DEBUG",
+        s"$path/mappings/test.logger"      -> "INFO",
+        s"$path/mappings/test.test.logger" -> "WARN"
+      ) ++ other,
+      "/"
+    )
 
   def filterTest(config: Slf4jBridgeConfig = Slf4jBridgeConfig.default): ZIO[Any, Nothing, TestResult] =
     for {

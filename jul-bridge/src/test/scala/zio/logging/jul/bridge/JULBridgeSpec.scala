@@ -2,7 +2,7 @@ package zio.logging.jul.bridge
 
 import zio.logging.LogFilter
 import zio.test.{ Spec, _ }
-import zio.{ Cause, Chunk, ConfigProvider, FiberRef, LogLevel, Runtime, ZIO, ZIOAspect }
+import zio.{ Cause, Chunk, Config, ConfigProvider, FiberRef, LogLevel, NonEmptyChunk, Runtime, ZIO, ZIOAspect }
 
 import java.util.logging.Level._
 import java.util.logging.Logger
@@ -292,8 +292,57 @@ object JULBridgeSpec extends ZIOSpecDefault {
         )
       }.provide(
         JULBridge.init(LogFilter.acceptAll, JULBridgeConfig(fiberRefPropagation = true, loggerNameLogSpan = false))
-      )
+      ),
+      test("init reads the filter from the given path") {
+        filterTest()
+      }.provide(
+        Runtime.setConfigProvider(filterConfigProvider("app/log-levels")) >>>
+          JULBridge.init(NonEmptyChunk("app", "log-levels"))
+      ),
+      test("init reads the filter and the bridge config from separate paths") {
+        filterTest(JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = false))
+      }.provide(
+        Runtime.setConfigProvider(
+          filterConfigProvider(
+            "app/log-levels",
+            "app/bridge/loggerNameLogSpan"   -> "false",
+            "app/bridge/fiberRefPropagation" -> "false"
+          )
+        ) >>> JULBridge.init(NonEmptyChunk("app", "log-levels"), NonEmptyChunk("app", "bridge"))
+      ),
+      test("make with a filter needs no scope and does not propagate fiber refs") {
+        val install: ZIO[Any, Nothing, Unit] = JULBridge.make(
+          LogFilter.logLevelByName(
+            LogLevel.Debug,
+            "test.logger"      -> LogLevel.Info,
+            "test.test.logger" -> LogLevel.Warning
+          )
+        )
+        install *> filterTest(JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))
+      },
+      test("make with a config path needs no scope and reads the filter from the given path") {
+        val install: ZIO[Any, Config.Error, Unit] = JULBridge.make(NonEmptyChunk("app", "log-levels"))
+        install *> filterTest(JULBridgeConfig(fiberRefPropagation = false, loggerNameLogSpan = true))
+      }.provide(Runtime.setConfigProvider(filterConfigProvider("app/log-levels"))),
+      test("the default paths are logger.filter and logger.bridge") {
+        val filterPath: NonEmptyChunk[String] = JULBridge.logFilterConfigPath
+        val bridgePath: NonEmptyChunk[String] = JULBridge.bridgeConfigPath
+        assertTrue(
+          filterPath == NonEmptyChunk("logger", "filter"),
+          bridgePath == NonEmptyChunk("logger", "bridge")
+        )
+      }
     ) @@ TestAspect.after(removeExistingHandlers) @@ TestAspect.sequential
+
+  private def filterConfigProvider(path: String, other: (String, String)*): ConfigProvider =
+    ConfigProvider.fromMap(
+      Map(
+        s"$path/rootLevel"                 -> "DEBUG",
+        s"$path/mappings/test.logger"      -> "INFO",
+        s"$path/mappings/test.test.logger" -> "WARN"
+      ) ++ other,
+      "/"
+    )
 
   def filterTest(config: JULBridgeConfig = JULBridgeConfig.default): ZIO[Any, Nothing, TestResult] =
     for {
