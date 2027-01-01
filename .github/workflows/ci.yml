@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build:
     name: Build
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     steps:
     - name: Git Checkout
@@ -58,7 +58,7 @@ jobs:
       run: sbt --no-colors docs/generateReadme
   lint:
     name: Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     steps:
     - name: Git Checkout
@@ -81,7 +81,7 @@ jobs:
       run: sbt --no-colors lint
   test:
     name: Test
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     strategy:
       fail-fast: false
@@ -109,7 +109,7 @@ jobs:
       run: sbt --no-colors +test
   compile-examples:
     name: Compile examples
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     strategy:
       fail-fast: true
@@ -137,7 +137,7 @@ jobs:
       run: sbt ++${{ matrix.scala }} examplesCoreJVM/compile examplesCoreJS/compile examplesCoreNative/compile examplesJpl/compile examplesJulBridge/compile examplesSlf4j2Bridge/compile examplesSlf4jLogback/compile examplesSlf4j2Logback/compile examplesSlf4j2Log4j/compile benchmarks/compile
   update-readme:
     name: Update README
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     permissions:
       contents: read
@@ -213,7 +213,7 @@ jobs:
       run: echo "ci passed"
   release:
     name: Release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     needs:
     - ci
@@ -242,7 +242,7 @@ jobs:
         SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
   release-docs:
     name: Release Docs
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     needs:
     - release
@@ -271,7 +271,7 @@ jobs:
       run: sbt --no-colors docs/publishToNpm
   notify-docs-release:
     name: Notify Docs Release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     continue-on-error: false
     needs:
     - release-docs

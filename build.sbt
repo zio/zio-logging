@@ -8,7 +8,7 @@ import zio.sbt.githubactions.Step.SingleStep
 
 enablePlugins(ZioSbtEcosystemPlugin, ZioSbtCiPlugin)
 
-lazy val ciRunsOn = "ubuntu-22.04"
+lazy val ciRunsOn = "ubuntu-26.04"
 
 def ciJobWithSetup(job: Job) = job.copy(runsOn = ciRunsOn)
 
