@@ -4,8 +4,7 @@ import zio.logging.LogFilter
 import zio.test.{ Spec, _ }
 import zio.{ Cause, Chunk, ConfigProvider, FiberRef, LogLevel, Runtime, ZIO, ZIOAspect }
 
-import java.util.logging.Level._
-import java.util.logging.Logger
+import java.util.logging.{ Level, Logger }
 
 object JULBridgeSpec extends ZIOSpecDefault {
 
@@ -81,9 +80,9 @@ object JULBridgeSpec extends ZIOSpecDefault {
                           .annotated("trace_id", "tId")
               _      <- ZIO.attempt(logger.warning("hello world")) @@ ZIOAspect.annotated("user_id", "uId")
               _      <- ZIO.attempt(logger.warning("3..2..1 ... go!"))
-              _      <- ZIO.attempt(logger.log(WARNING, "warn cause", testFailure))
-              _      <- ZIO.attempt(logger.log(SEVERE, "severe", testFailure))
-              _      <- ZIO.attempt(logger.log(SEVERE, "severe"))
+              _      <- ZIO.attempt(logger.log(Level.WARNING, "warn cause", testFailure))
+              _      <- ZIO.attempt(logger.log(Level.SEVERE, "severe", testFailure))
+              _      <- ZIO.attempt(logger.log(Level.SEVERE, "severe"))
             } yield ()).exit
           output <- ZTestLogger.logOutput
           lines   = output.map { logEntry =>
@@ -292,6 +291,58 @@ object JULBridgeSpec extends ZIOSpecDefault {
         )
       }.provide(
         JULBridge.init(LogFilter.acceptAll, JULBridgeConfig(fiberRefPropagation = true, loggerNameLogSpan = false))
+      ),
+      test("maps predefined and custom java.util.logging.Level values") {
+        class CustomLevel(name: String, value: Int) extends java.util.logging.Level(name, value)
+        val cases = List(
+          Level.OFF                         -> LogLevel.None,
+          Level.SEVERE                      -> LogLevel.Fatal,
+          Level.WARNING                     -> LogLevel.Warning,
+          Level.INFO                        -> LogLevel.Info,
+          Level.CONFIG                      -> LogLevel.Info,
+          Level.FINE                        -> LogLevel.Debug,
+          Level.FINER                       -> LogLevel.Debug,
+          Level.FINEST                      -> LogLevel.Trace,
+          Level.ALL                         -> LogLevel.All,
+          new CustomLevel("CRITICAL", 1100) -> LogLevel.Fatal,
+          new CustomLevel("ALERT", 950)     -> LogLevel.Warning,
+          new CustomLevel("NOTICE", 850)    -> LogLevel.Info,
+          new CustomLevel("DETAIL", 600)    -> LogLevel.Debug,
+          new CustomLevel("VERBOSE", 200)   -> LogLevel.Trace
+        )
+
+        for {
+          logger  <- ZIO.attempt(Logger.getLogger("test.level.mapping"))
+          _       <- ZIO.attempt {
+                       cases.foreach { case (julLevel, _) =>
+                         logger.log(julLevel, s"${julLevel.getName} msg")
+                       }
+                     }
+          output  <- ZTestLogger.logOutput
+          lines    = output.map(entry => (entry.logLevel, entry.message()))
+          expected = Chunk.fromIterable(cases.map { case (julLevel, zioLevel) =>
+                       (zioLevel, s"${julLevel.getName} msg")
+                     })
+        } yield assertTrue(lines == expected)
+      }.provide(JULBridge.initialize),
+      test("filters custom java.util.logging.Level values") {
+        class CustomLevel(name: String, value: Int) extends java.util.logging.Level(name, value)
+        val notice = new CustomLevel("NOTICE", 850)
+        val alert  = new CustomLevel("ALERT", 950)
+
+        for {
+          logger <- ZIO.attempt(Logger.getLogger("test.custom.filter"))
+          _      <- ZIO.attempt {
+                      logger.log(notice, "filtered out")
+                      logger.log(alert, "kept")
+                    }
+          output <- ZTestLogger.logOutput
+          lines   = output.map(entry => (entry.logLevel, entry.message()))
+        } yield assertTrue(
+          lines == Chunk((LogLevel.Warning, "kept"))
+        )
+      }.provide(
+        JULBridge.init(LogFilter.logLevelByName(LogLevel.Warning))
       )
     ) @@ TestAspect.after(removeExistingHandlers) @@ TestAspect.sequential
 

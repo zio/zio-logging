@@ -142,7 +142,7 @@ Each JUL record becomes one ZIO log record. The record's logger name becomes the
 | `ALL`           | `All`          |
 | `OFF`           | `None`         |
 
-`SEVERE` maps to `Fatal`, not `Error`, so a library's `SEVERE` records appear as `FATAL` in your output and pass any filter set to `ERROR`. Levels outside this table, such as custom `Level` subclasses, are not supported: publishing such a record throws a `NoSuchElementException` in the calling code.
+`SEVERE` maps to `Fatal`, not `Error`, so a library's `SEVERE` records appear as `FATAL` in your output and pass any filter set to `ERROR`. Custom `java.util.logging.Level` subclasses are mapped by `Level#intValue`: `OFF` (`Integer.MAX_VALUE`) maps to `None`, `>= SEVERE` (1000) to `Fatal`, `>= WARNING` (900) to `Warning`, `>= CONFIG` (700) to `Info`, `>= FINER` (400) to `Debug`, `> ALL` (`Integer.MIN_VALUE`) to `Trace`, and `ALL` to `All`.
 
 :::caution[Message parameters are not filled in]
 The bridge uses the record's raw message. JUL parameters are not substituted, so `logger.log(Level.INFO, "User {0} logged in", userId)` is logged as `User {0} logged in`, and resource-bundle keys are not localized. Build the final message string before passing it to JUL where you control the call.
